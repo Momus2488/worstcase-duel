@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { BarChart3, Play, Settings2, Square } from "lucide-react";
+import { BarChart3, Clapperboard, Play, Settings2, Square } from "lucide-react";
 import type { DuelMode, PresetProblem, SupportedLanguage } from "@/lib/types";
 
 interface ArenaHeaderProps {
@@ -176,6 +176,14 @@ export function ArenaHeader({
           >
             <BarChart3 className="h-3.5 w-3.5 text-arena-blue" />
             <span className="hidden sm:inline">Benchmark</span>
+          </Link>
+
+          <Link
+            href="/demo"
+            className="inline-flex h-9 items-center gap-1.5 rounded border border-arena-border bg-arena-surface px-2.5 font-mono text-[11px] text-slate-300 transition-colors hover:border-arena-borderStrong hover:bg-arena-elevated hover:text-slate-50"
+          >
+            <Clapperboard className="h-3.5 w-3.5 text-arena-emerald" />
+            <span className="hidden sm:inline">Animated Demo</span>
           </Link>
 
           {isRunning ? (
