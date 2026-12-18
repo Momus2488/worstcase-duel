@@ -1,5 +1,9 @@
 # WorstCaseDuel
 
+- **Live Demo**: https://worstcase-duel.onrender.com
+- **Live 12-Problem Benchmark Telemetry**: https://worstcase-duel.onrender.com/benchmark
+- **GitHub Repository**: https://github.com/Momus2488/worstcase-duel
+
 WorstCaseDuel is an adversarial algorithmic complexity and data-structure optimization workbench. A Red Team model (DeepSeek) analyzes target code and writes a parameterized worst-case input generator. A Blue Team model (Gemini) refactors the code using better data structures or algorithms. Neither model grades the result: an isolated execution checker times both functions across input sizes, compares their outputs on selected inputs, and reports the fitted slope alongside the raw measurement points.
 
 ## Why this exists

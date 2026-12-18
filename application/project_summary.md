@@ -1,6 +1,9 @@
 # WorstCaseDuel project summaries
 
-Live evaluation source: `benchmarks/results/summary.json` (`is_dry_run: false`, `2026-12-19T02:54:01+08:00`, `deepseek-chat` Red Team vs `gemini-3.5-flash` Blue Team on `WorstCaseBench-12`).
+- **Live Demo**: https://worstcase-duel.onrender.com
+- **Benchmark Dashboard**: https://worstcase-duel.onrender.com/benchmark
+- **GitHub Repository**: https://github.com/Momus2488/worstcase-duel
+- **Live Evaluation Source**: `benchmarks/results/summary.json` (`is_dry_run: false`, `2026-12-19T02:54:01+08:00`, `deepseek-chat` Red Team vs `gemini-3.5-flash` Blue Team on `WorstCaseBench-12`).
 
 ## 100-word summary
 
