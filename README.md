@@ -1,10 +1,13 @@
 # WorstCaseDuel
 
-- **Live Demo**: https://worstcase-duel.onrender.com
+- [Animated Demo](https://worstcase-duel.onrender.com/demo) — no keys or model calls required.
+- [Interactive Arena](https://worstcase-duel.onrender.com)
 - **12-task benchmark snapshot**: https://worstcase-duel.onrender.com/benchmark
 - **GitHub Repository**: https://github.com/Momus2488/worstcase-duel
 
-Try **Instant Replay** without keys. Choose **Run Physical Oracle Locally** to replace the saved example with timings on your device. The free host can take a minute to wake up. The [results table](benchmarks/results/summary.md) is available directly on GitHub.
+Choose **Replay** on the demo page to follow five stages from attack to verdict. The timing lines come from a saved preset. The bars compare tasks timed by all three methods, and the rings show pass rates across the full pilot. For a local preview, open [/demo](http://localhost:3000/demo) after starting the web app.
+
+In the arena, try **Instant Replay** without keys. Choose **Run Physical Oracle Locally** to replace the saved example with timings on your device. The free host can take a minute to wake up. The [results table](benchmarks/results/summary.md) is available directly on GitHub.
 
 A model can turn a list into a deque and leave the slowest line untouched. In the first example, removing the first item gets cheaper, but checking membership still scans the window. The second patch uses a set. Run both rounds to see what changed.
 
@@ -19,7 +22,7 @@ See [architecture and limits](docs/architecture.md).
 
 ## Historical live run · WorstCaseBench-12
 
-This snapshot predates the full-scale comparison and workload bounds. It has not been rerun under the new protocol.
+This single-trial pilot used unequal model budgets. The optimizer saw the evaluation generators. This snapshot predates the full-scale comparison and workload bounds. It has not been rerun under the new protocol.
 
 Source artifact: `benchmarks/results/summary.json` (`schema_version: "1.0.0"`, `is_dry_run: false`, `generated_at: 2026-12-19T02:54:01.881033+08:00`, Red Team `deepseek-chat` vs Blue Team `gemini-3.5-flash`).
 

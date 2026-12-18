@@ -2,11 +2,11 @@
 
 This document answers the sharpest systems and evaluation questions about WorstCaseDuel, including comparisons to prior work, live `WorstCaseBench-12` results, and remaining experimental controls.
 
-Live benchmark snapshot: `benchmarks/results/summary.json` (`schema_version: "1.0.0"`, `is_dry_run: false`, `generated_at: 2026-12-19T02:54:01.881033+08:00`, Red Team `deepseek-chat` vs Blue Team `gemini-3.5-flash`, 12 Python tasks across 6 categories).
+Historical pilot (single trial, unequal model budgets, evaluation generators visible to Duel): `benchmarks/results/summary.json` (`schema_version: "1.0.0"`, `is_dry_run: false`, `generated_at: 2026-12-19T02:54:01.881033+08:00`, Red Team `deepseek-chat` vs Blue Team `gemini-3.5-flash`, 12 Python tasks across 6 categories).
 
 - `baseline_static`: `11/12` (`91.7%`) pass, median speedup `116.60x`, mean $\hat{\alpha}$ `2.06 -> 1.16`, TLE resolution `100%` (`1/1`).
 - `baseline_random_fuzz`: `9/12` (`75.0%`) pass, median speedup `82.07x`, mean $\hat{\alpha}$ `2.06 -> 1.23`, TLE resolution `100%` (`1/1`).
-- `worstcase_duel`: `10/12` (`83.3%`) pass, Red hack success `11/12` (`91.7%`), median speedup `155.56x` (+33.4% vs Static, +89.6% vs Random Fuzz), mean $\hat{\alpha}$ `2.06 -> 1.25`, TLE resolution `100%` (`1/1`).
+- `worstcase_duel`: `10/12` (`83.3%`) pass, Red hack success `11/12` (`91.7%`), median speedup `155.56x`, mean $\hat{\alpha}$ `2.06 -> 1.25`, TLE resolution `100%` (`1/1`).
 The historical medians use 10, 8 and 9 timings respectively. On the seven tasks with all three timings, the same methods reached 80.93×, 90.48× and 155.56×. Duel beat Static on four of seven. Post-patch mean slopes have denominators of 11, 8 and 7. The original mean uses all twelve tasks.
 
 ## 1. Can you isolate the benefit of the Red model?
