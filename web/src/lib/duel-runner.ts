@@ -1,9 +1,9 @@
+import { checkedRound, classifyRoundStatus } from "./verdict";
 import { computeSpeedup, fitEmpiricalExponent } from "@/lib/complexity";
 import {
   resetSandboxes,
   runBenchmarkInSandbox,
   runPairedBenchmarkInSandbox,
-  terminateAllSandboxes,
   verifyEquivalenceInSandbox,
 } from "@/lib/sandbox-client";
 import type {
@@ -18,6 +18,8 @@ import type {
   RedTeamRequest,
   SupportedLanguage,
 } from "@/lib/types";
+
+export { classifyRoundStatus };
 
 export type DuelPhase =
   | "idle"
@@ -74,7 +76,6 @@ export class DuelAbortedError extends Error {
 
 function assertNotAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
-    terminateAllSandboxes();
     throw new DuelAbortedError();
   }
 }
@@ -96,8 +97,6 @@ async function postJson<TRequest, TResponse>(
   });
 
   let data: unknown = null;
-  // Reset isolated browser workers before starting a fresh duel so module/RNG state cannot leak across duels
-  terminateAllSandboxes();
 
   try {
     data = await response.json();
@@ -128,84 +127,6 @@ function summarizeRoundForNextAttack(round: DuelRound): string {
     `Blue Team applied ${round.bluePatch.dataStructureUsed} (${round.bluePatch.algorithmChange}).`,
     `Find a different worst-case bottleneck or degenerate input pattern against the updated code.`,
   ].join(" ");
-}
-
-export function classifyRoundStatus(params: {
-  equivalence: EquivalenceReport;
-  beforePoints: BenchPoint[];
-  afterPoints: BenchPoint[];
-  beforeFit: ComplexityFit;
-  afterFit: ComplexityFit;
-  speedup: number | null;
-}): DuelRound["status"] {
-  const { equivalence, beforePoints, afterPoints, beforeFit, afterFit, speedup } = params;
-
-  if (!equivalence.passed) {
-    return "equivalence_failed";
-  }
-
-  if (afterPoints.length === 0) {
-    return "error";
-  }
-
-  // Never declare a win if the optimized patch errored at any scale
-  if (afterPoints.some((pt) => pt.status === "ERROR")) {
-    return "error";
-  }
-
-  // Never declare a win if the optimized patch still timed out or skipped scales
-  if (afterPoints.some((pt) => pt.status === "TLE" || pt.status === "SKIPPED")) {
-    return "no_improvement";
-  }
-
-  const afterByN = new Map<number, BenchPoint>();
-  for (const pt of afterPoints) {
-    afterByN.set(pt.n, pt);
-  }
-
-  // Every scale where baseline produced OK must also have an OK measurement in after
-  for (const bPt of beforePoints) {
-    if (bPt.status === "OK") {
-      const aPt = afterByN.get(bPt.n);
-      if (!aPt || aPt.status !== "OK" || aPt.time_ms === null || !Number.isFinite(aPt.time_ms)) {
-        return "error";
-      }
-    }
-  }
-
-  // Check actual TLE resolution strictly at the FIRST actual TLE scale (ignoring SKIPPED)
-  const firstActualTlePoint = beforePoints.find((pt) => pt.status === "TLE");
-  let resolvedTle = false;
-  if (firstActualTlePoint) {
-    const afterAtTle = afterByN.get(firstActualTlePoint.n);
-    if (
-      !afterAtTle ||
-      afterAtTle.status !== "OK" ||
-      afterAtTle.time_ms === null ||
-      !Number.isFinite(afterAtTle.time_ms)
-    ) {
-      return "no_improvement";
-    }
-    resolvedTle = !afterFit.tleTriggered;
-  }
-
-  // Reject clear runtime regression on comparable OK scales
-  if (speedup !== null && speedup < 1.0) {
-    return "no_improvement";
-  }
-
-  const meaningfulSpeedup = speedup !== null && speedup >= 1.25;
-  const meaningfulAlphaDrop =
-    beforeFit.alpha !== null &&
-    afterFit.alpha !== null &&
-    beforeFit.alpha - afterFit.alpha >= 0.3 &&
-    (speedup === null || speedup >= 1.0);
-
-  if (resolvedTle || meaningfulSpeedup || meaningfulAlphaDrop) {
-    return "blue_won";
-  }
-
-  return "no_improvement";
 }
 
 /**
@@ -278,12 +199,11 @@ export async function runLiveDuel(params: RunDuelParams): Promise<RunDuelResult>
 
       assertNotAborted(signal);
 
-      const effectiveScaleGrid =
-        Array.isArray(redAttack.scaleGrid) && redAttack.scaleGrid.length >= 2
-          ? redAttack.scaleGrid
-          : scaleGrid;
+      // Keep the workload grid independent of model choices.
+      const effectiveScaleGrid = [...new Set(scaleGrid)].sort((a, b) => a - b);
+      redAttack.scaleGrid = effectiveScaleGrid;
 
-      // 2. Physical Oracle benchmarks current code under Red Team's worst-case input
+      // 2. Benchmark the immutable reference so the round can be reproduced independently under Red Team's worst-case input
       onProgress?.({
         round,
         maxRounds,
@@ -294,7 +214,7 @@ export async function runLiveDuel(params: RunDuelParams): Promise<RunDuelResult>
 
       const beforePoints = await runBenchmarkInSandbox({
         language,
-        code: currentCode,
+        code: originalCode,
         fnName,
         generatorCode: redAttack.generatorCode,
         scaleGrid: effectiveScaleGrid,
@@ -305,6 +225,8 @@ export async function runLiveDuel(params: RunDuelParams): Promise<RunDuelResult>
 
       assertNotAborted(signal);
 
+      const failure = beforePoints.find(p => p.status === "ERROR");
+      if (failure) throw Error(failure.error || "Baseline failed. Check input format.");
       const beforeFit = fitEmpiricalExponent(beforePoints);
 
       // 3. Blue Team proposes algorithmic / data-structure patch
@@ -325,7 +247,7 @@ export async function runLiveDuel(params: RunDuelParams): Promise<RunDuelResult>
         currentCode,
         round,
         redAttack,
-        beforePoints,
+        beforePoints: beforePoints.map(({ n, time_ms, status }) => ({ n, time_ms, status })),
         beforeFit,
         model: apiOverrides?.blueModel?.trim() || undefined,
       };
@@ -383,6 +305,7 @@ export async function runLiveDuel(params: RunDuelParams): Promise<RunDuelResult>
 
         const retryRequest: BlueTeamRequest = {
           ...blueRequest,
+          currentCode: bluePatch.optimizedCode,
           failedEquivalence: equivalence.firstCounterexample,
         };
 
@@ -478,6 +401,7 @@ export async function runLiveDuel(params: RunDuelParams): Promise<RunDuelResult>
         retriedFromEquivalence,
       };
 
+      checkedRound(duelRound);
       rounds.push(duelRound);
       onRoundComplete?.(duelRound);
 
@@ -523,7 +447,6 @@ export async function runLiveDuel(params: RunDuelParams): Promise<RunDuelResult>
       (err instanceof DOMException && err.name === "AbortError") ||
       signal?.aborted
     ) {
-      terminateAllSandboxes();
       onProgress?.({
         round: rounds.length,
         maxRounds,
@@ -546,7 +469,7 @@ export async function runLiveDuel(params: RunDuelParams): Promise<RunDuelResult>
     throw err;
   } finally {
     // Tear down workers at duel end to guarantee clean state isolation for subsequent runs
-    resetSandboxes();
+    if (!signal?.aborted) resetSandboxes();
   }
 }
 
@@ -633,7 +556,7 @@ export async function verifyRoundInPhysicalSandbox(params: {
     speedup,
   });
 
-  return {
+  return checkedRound({
     ...round,
     beforePoints,
     beforeFit,
@@ -642,5 +565,5 @@ export async function verifyRoundInPhysicalSandbox(params: {
     afterFit,
     speedup,
     status,
-  };
+  });
 }

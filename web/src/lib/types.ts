@@ -8,6 +8,8 @@ export interface BenchPoint {
   n: number;
   time_ms: number | null;
   status: BenchPointStatus;
+  inputHash?: string;
+  outputHash?: string;
   error?: string;
 }
 
@@ -66,6 +68,7 @@ export interface DuelRound {
   afterFit: ComplexityFit;
   speedup: number | null;
   status: "blue_won" | "equivalence_failed" | "no_improvement" | "error";
+  measured?: boolean;
   retriedFromEquivalence?: boolean;
 }
 

@@ -36,14 +36,14 @@ function makeFit(overrides: Partial<ComplexityFit> = {}): ComplexityFit {
 describe("classifyRoundStatus (P0 #02 & SKIPPED safety)", () => {
   it("never classifies large-scale ERROR as blue_won even when baseline hit TLE", () => {
     const beforePoints: BenchPoint[] = [
-      { n: 500, time_ms: 45, status: "OK" },
-      { n: 1000, time_ms: 190, status: "OK" },
+      { n: 500, time_ms: 45, status: "OK", inputHash: "sample", outputHash: "result" },
+      { n: 1000, time_ms: 190, status: "OK", inputHash: "sample", outputHash: "result" },
       { n: 2000, time_ms: null, status: "TLE" },
       { n: 4000, time_ms: null, status: "SKIPPED" },
     ];
     const afterPoints: BenchPoint[] = [
-      { n: 500, time_ms: 1.2, status: "OK" },
-      { n: 1000, time_ms: 2.4, status: "OK" },
+      { n: 500, time_ms: 1.2, status: "OK", inputHash: "sample", outputHash: "result" },
+      { n: 1000, time_ms: 2.4, status: "OK", inputHash: "sample", outputHash: "result" },
       { n: 2000, time_ms: null, status: "ERROR", error: "RangeError: Maximum call stack exceeded" },
       { n: 4000, time_ms: null, status: "ERROR", error: "RangeError: Maximum call stack exceeded" },
     ];
@@ -62,12 +62,12 @@ describe("classifyRoundStatus (P0 #02 & SKIPPED safety)", () => {
 
   it("requires an OK measurement at the first actual TLE scale to count TLE resolution", () => {
     const beforePoints: BenchPoint[] = [
-      { n: 500, time_ms: 80, status: "OK" },
+      { n: 500, time_ms: 80, status: "OK", inputHash: "sample", outputHash: "result" },
       { n: 1000, time_ms: null, status: "TLE" },
       { n: 2000, time_ms: null, status: "SKIPPED" },
     ];
     // Optimized only ran n=500 and missed n=1000
-    const afterMissingTleScale: BenchPoint[] = [{ n: 500, time_ms: 70, status: "OK" }];
+    const afterMissingTleScale: BenchPoint[] = [{ n: 500, time_ms: 70, status: "OK", inputHash: "sample", outputHash: "result" }];
 
     expect(
       classifyRoundStatus({
@@ -82,9 +82,9 @@ describe("classifyRoundStatus (P0 #02 & SKIPPED safety)", () => {
 
     // Optimized completed n=1000 cleanly as OK
     const afterResolvedTle: BenchPoint[] = [
-      { n: 500, time_ms: 1.1, status: "OK" },
-      { n: 1000, time_ms: 2.3, status: "OK" },
-      { n: 2000, time_ms: 4.8, status: "OK" },
+      { n: 500, time_ms: 1.1, status: "OK", inputHash: "sample", outputHash: "result" },
+      { n: 1000, time_ms: 2.3, status: "OK", inputHash: "sample", outputHash: "result" },
+      { n: 2000, time_ms: 4.8, status: "OK", inputHash: "sample", outputHash: "result" },
     ];
 
     expect(
@@ -101,12 +101,12 @@ describe("classifyRoundStatus (P0 #02 & SKIPPED safety)", () => {
 
   it("rejects patches that still hit TLE or SKIPPED at larger scales", () => {
     const beforePoints: BenchPoint[] = [
-      { n: 500, time_ms: 50, status: "OK" },
-      { n: 1000, time_ms: 210, status: "OK" },
-      { n: 2000, time_ms: 850, status: "OK" },
+      { n: 500, time_ms: 50, status: "OK", inputHash: "sample", outputHash: "result" },
+      { n: 1000, time_ms: 210, status: "OK", inputHash: "sample", outputHash: "result" },
+      { n: 2000, time_ms: 850, status: "OK", inputHash: "sample", outputHash: "result" },
     ];
     const afterPoints: BenchPoint[] = [
-      { n: 500, time_ms: 12, status: "OK" },
+      { n: 500, time_ms: 12, status: "OK", inputHash: "sample", outputHash: "result" },
       { n: 1000, time_ms: null, status: "TLE" },
       { n: 2000, time_ms: null, status: "SKIPPED" },
     ];
@@ -124,7 +124,7 @@ describe("classifyRoundStatus (P0 #02 & SKIPPED safety)", () => {
   });
 
   it("returns equivalence_failed when oracle fails regardless of timing", () => {
-    const pts: BenchPoint[] = [{ n: 1000, time_ms: 10, status: "OK" }];
+    const pts: BenchPoint[] = [{ n: 1000, time_ms: 10, status: "OK", inputHash: "sample", outputHash: "result" }];
     expect(
       classifyRoundStatus({
         equivalence: FAIL_EQ,
@@ -139,12 +139,12 @@ describe("classifyRoundStatus (P0 #02 & SKIPPED safety)", () => {
 
   it("rejects regressions where speedup < 1.0 even if alpha dropped slightly", () => {
     const beforePoints: BenchPoint[] = [
-      { n: 500, time_ms: 5, status: "OK" },
-      { n: 1000, time_ms: 18, status: "OK" },
+      { n: 500, time_ms: 5, status: "OK", inputHash: "sample", outputHash: "result" },
+      { n: 1000, time_ms: 18, status: "OK", inputHash: "sample", outputHash: "result" },
     ];
     const afterPoints: BenchPoint[] = [
-      { n: 500, time_ms: 15, status: "OK" },
-      { n: 1000, time_ms: 30, status: "OK" },
+      { n: 500, time_ms: 15, status: "OK", inputHash: "sample", outputHash: "result" },
+      { n: 1000, time_ms: 30, status: "OK", inputHash: "sample", outputHash: "result" },
     ];
 
     expect(

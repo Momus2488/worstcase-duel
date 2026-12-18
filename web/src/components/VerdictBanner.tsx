@@ -1,4 +1,5 @@
 "use client";
+import { comparableScale } from "@/lib/complexity";
 
 import React from "react";
 import { Activity, CheckCircle2, Cpu, Gauge, ShieldAlert, XCircle } from "lucide-react";
@@ -35,18 +36,10 @@ export function VerdictBanner({ round, isRunning }: VerdictBannerProps) {
         : `${round.speedup.toFixed(1)}×`
       : "—";
 
-  const beforeMaxPoint = round?.beforePoints[round.beforePoints.length - 1];
-  const afterMaxPoint = round?.afterPoints[round.afterPoints.length - 1];
-
-  const maxNLabel = beforeMaxPoint?.n ?? afterMaxPoint?.n ?? null;
-  const beforeTimingLabel = formatMs(
-    beforeMaxPoint?.time_ms ?? round?.beforeFit.maxOkMs,
-    beforeMaxPoint?.status === "TLE" || round?.beforeFit.tleTriggered
-  );
-  const afterTimingLabel = formatMs(
-    afterMaxPoint?.time_ms ?? round?.afterFit.maxOkMs,
-    afterMaxPoint?.status === "TLE" || round?.afterFit.tleTriggered
-  );
+  const pair = round?.speedup != null ? comparableScale(round.beforePoints, round.afterPoints) : undefined;
+  const maxNLabel = pair?.n ?? null;
+  const beforeTimingLabel = formatMs(pair?.beforeMs);
+  const afterTimingLabel = formatMs(pair?.afterMs);
 
   const eq = round?.equivalence;
   const eqPassed = eq?.passed === true;
@@ -61,7 +54,7 @@ export function VerdictBanner({ round, isRunning }: VerdictBannerProps) {
       <div className="flex flex-col justify-between rounded-md border border-arena-border bg-arena-surface p-3.5">
         <div className="flex items-center justify-between">
           <span className="font-mono text-[10px] font-medium uppercase tracking-[0.05em] text-slate-400">
-            Verified Speedup
+            {round?.measured ? "Measured speedup" : round && round.measured === undefined ? "Saved replay" : "Speedup unavailable"}
           </span>
           <Gauge className="h-3.5 w-3.5 text-arena-blue" />
         </div>
@@ -69,7 +62,7 @@ export function VerdictBanner({ round, isRunning }: VerdictBannerProps) {
           <span className="font-mono text-2xl font-semibold tabular-nums tracking-tight text-arena-blue">
             {speedupStr}
           </span>
-          {round?.beforeFit.tleTriggered && !round.afterFit.tleTriggered && (
+          {round?.measured && round.status === "blue_won" && round.beforeFit.tleTriggered && !round.afterFit.tleTriggered && (
             <span className="rounded border border-arena-amber/40 bg-arena-amber/10 px-1.5 py-0.5 font-mono text-[10px] uppercase text-arena-amber">
               TLE Resolved
             </span>
@@ -146,7 +139,7 @@ export function VerdictBanner({ round, isRunning }: VerdictBannerProps) {
           </span>
           {round?.retriedFromEquivalence && (
             <span className="rounded border border-arena-amber/40 bg-arena-amber/10 px-1.5 py-0.5 font-mono text-[10px] uppercase text-arena-amber">
-              1× Repaired
+              1× Retry
             </span>
           )}
         </div>

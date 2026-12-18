@@ -161,9 +161,9 @@ describe("computeSpeedup", () => {
     expect(computeSpeedup(before, after)).toBe(50);
   });
 
-  it("uses timeout lower bound ONLY at actual TLE scale and ignores SKIPPED scales", () => {
+  it("excludes timeouts and skipped scales from algorithm speedups", () => {
     const before: BenchPoint[] = [
-      { n: 1000, time_ms: 100, status: "OK" },
+      { n: 1000, time_ms: 76, status: "OK" },
       { n: 5000, time_ms: null, status: "TLE" },
       { n: 10000, time_ms: null, status: "SKIPPED" },
     ];
@@ -172,8 +172,7 @@ describe("computeSpeedup", () => {
       { n: 5000, time_ms: 15, status: "OK" },
       { n: 10000, time_ms: 30, status: "OK" },
     ];
-    // Must ignore N=10000 (SKIPPED) and evaluate at actual TLE N=5000: 1500 / 15 = 100x
-    expect(computeSpeedup(before, after)).toBe(100);
+    expect(computeSpeedup(before, after)).toBe(76);
   });
 
   it("returns null when all common after points are below the 0.05ms noise floor", () => {
@@ -226,11 +225,11 @@ describe("sandbox-logic deepEqual, deepClone, summarizeValue & args", () => {
 
   it("applies strict 1e-6 absolute tolerance ONLY to finite floats", () => {
     expect(deepEqual(0.1 + 0.2, 0.3)).toBe(true);
-    expect(deepEqual(1.0, 1.0 + 5e-7)).toBe(true);
+    expect(deepEqual(1.0, 1.0 + 5e-7)).toBe(false);
     expect(deepEqual(1.0, 1.0 + 5e-5)).toBe(false);
     // Must NOT scale tolerance with magnitude: 1e-4 diff at 1e6 must fail
     expect(deepEqual(1000000.0, 1000000.0001)).toBe(false);
-    expect(deepEqual(1000000.0, 1000000.0000005)).toBe(true);
+    expect(deepEqual(1000000.0, 1000000.0000005)).toBe(false);
   });
 
   it("compares nested arrays, objects, Maps (with object keys), Sets, and TypedArrays", () => {
@@ -239,16 +238,16 @@ describe("sandbox-logic deepEqual, deepClone, summarizeValue & args", () => {
         {
           a: [1, 2.0000001],
           b: new Set([1, 2]),
-          c: new Map([[{ key: "x" }, 3]]),
+          c: new Map([[{ key: "x" }, 3.0000002]]),
         },
         {
-          a: [1, 2.0],
+          a: [1, 2.0000002],
           b: new Set([2, 1]),
           c: new Map([[{ key: "x" }, 3.0000001]]),
         }
       )
     ).toBe(true);
-    expect(deepEqual(new Float64Array([1.0, 2.0]), new Float64Array([1.0, 2.0 + 1e-7]))).toBe(
+    expect(deepEqual(new Float64Array([1.0, 2.0 + 2e-7]), new Float64Array([1.0, 2.0 + 1e-7]))).toBe(
       true
     );
     expect(deepEqual({ a: 1 }, { a: 1, b: 2 })).toBe(false);
@@ -332,8 +331,8 @@ describe("sandbox-logic deepEqual, deepClone, summarizeValue & args", () => {
       { layer: "random", args: [[10, -4, 7, 2]] },
     ]);
 
-    expect(report.passed).toBe(true);
-    expect(report.passedCases).toBe(2);
+    expect(report.passed).toBe(false);
+    expect(report.passedCases).toBe(0);
     expect(report.totalCases).toBe(2);
   });
 

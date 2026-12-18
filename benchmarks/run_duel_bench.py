@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import statistics
+import random
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -30,8 +31,11 @@ class Live:
             raise SystemExit("Missing DeepSeek or Gemini credentials")
         self.args = args
         self.post = httpx.post
+        self.usage = []
 
     def ask(self, red, prompt):
+        usage = {"team": "red" if red else "blue"}
+        self.usage.append(usage)
         if red:
             url = "https://api.deepseek.com/chat/completions"
             headers = {"Authorization": "Bearer " + self.keys[0]}
@@ -42,12 +46,16 @@ class Live:
                    + self.args.blue_model + ":generateContent")
             headers = {"x-goog-api-key": self.keys[1]}
             body = {"contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"responseMimeType": "application/json"}}
+                    "generationConfig": {"responseMimeType": "application/json",
+                                         "maxOutputTokens": 4096, "thinkingConfig": {"thinkingBudget": 512}}}
         response = self.post(url, headers=headers, json=body, timeout=90)
         response.raise_for_status()
         data = response.json()
+        bill = data.get("usage" if red else "usageMetadata") or {}
+        usage["tokens"] = bill.get("total_tokens" if red else "totalTokenCount")
         raw = (data["choices"][0]["message"]["content"] if red else
-               data["candidates"][0]["content"]["parts"][-1]["text"])
+               "".join(part.get("text", "") for part in data["candidates"][0]["content"]["parts"]
+                        if isinstance(part, dict) and not part.get("thought")))
         text = raw.strip()
         start = text.find("{")
         end = text.rfind("}")
@@ -76,7 +84,7 @@ def propose(client, p, role, current, **feedback):
                 "p05": "return [(-1)**i for i in range(n)]",
                 "p06": "return [[n-1,None] for _ in range(n)]",
                 "p07": "return [['shared']*n,['share']*n]",
-                "p08": "return ''.join(chr(20000+i) for i in range(n))",
+                "p08": "return ('hgfedcba' * ((n+7)//8))[:n]",
                 "p09": "return [(i*3697)%65537 for i in range(n)]",
                 "p10": "return [[0,1] for _ in range(n)]",
                 "p11": "return [[0,0,i] for i in range(n//2)]+[[1,0,n-1] for _ in range(n-n//2)]",
@@ -88,7 +96,7 @@ def propose(client, p, role, current, **feedback):
         return p.reference_fast_code, p.structure
     task = ("Write deterministic generate_worst_case(n) to maximize solve runtime. "
             "Match the random generator's domain and size exactly. Return one JSON input. "
-            "Use O(n) generation. Avoid duplicating previous attacks."
+            "Use O(n) generation, strings in lists <=64 characters, DAG <=8*n edges. Avoid duplicating previous attacks."
             if red else "Optimize solve(x) by changing algorithms/data structures. "
             "Preserve all return types and semantics. Summarize the data structure.")
     prompt = (task + " Return JSON with string fields code (plain Python) and summary. "
@@ -123,6 +131,15 @@ def validate_input(p, n, x):
         ok = all(ints(a) and all(i<j<n for j in a) for i,a in enumerate(x))
     else:
         ok = ints(x)
+    # Size must include variable-width strings and adjacency lists.
+    if num == 2 and ok:
+        ok = all(len(word) <= 64 for word in x)
+    if num == 7 and ok:
+        ok = all(len(word) <= 64 for group in x for word in group)
+    if num == 8 and ok:
+        ok = set(x) <= set("abcdefgh")
+    if num == 12 and ok:
+        ok = sum(map(len, x)) <= 8*n
     if not ok:
         raise ValueError("invalid attack domain")
 
@@ -132,6 +149,16 @@ def experiment(p, args, client):
     sizes = [5,*grid]
     failures, attacks, suites, small, history = [], [], [], [], []
     candidates = {}
+    calls = {name: [] for name in METHODS}
+    curves = {}
+
+    def request(role, code, **context):
+        method = DUEL if role == "red" else role
+        start = len(getattr(client, "usage", []))
+        try:
+            return propose(client, p, role, code, **context)
+        finally:
+            calls[method].extend(getattr(client, "usage", [])[start:])
 
     def record(stage, exc):
         failures.append([stage, type(exc).__name__])
@@ -149,7 +176,7 @@ def experiment(p, args, client):
                 last = context["random_curve"]["points"][-1]
                 if last["status"] != "OK":
                     failures.append([method,last])
-            candidates[method] = propose(client, p, method, p.slow_code, **context)
+            candidates[method] = request(method, p.slow_code, **context)
         except Exception as exc:
             record(method, exc)
 
@@ -161,14 +188,15 @@ def experiment(p, args, client):
             red_err = None
             for _red_try in range(2):
                 try:
-                    red, summary = propose(client,p,"red",current,previous=attacks,turn=turn,
+                    red, summary = request("red", current,previous=attacks,turn=turn,
                                            format_error=red_err)
                     values = generate(red,ns)
                     for n,x in zip(ns,values):
                         validate_input(p,n,x)
                     break
                 except Exception as exc:
-                    red_err = f"{type(exc).__name__}: {exc}"
+                    red_err = type(exc).__name__
+                    failures.append([stage, _red_try + 1, red_err])
                     if _red_try == 1:
                         raise
             small.append(values[:3])
@@ -182,7 +210,7 @@ def experiment(p, args, client):
             failure = None
             previous = current
             for attempt in range(2):
-                code,label = propose(client,p,DUEL,previous,turn=turn,attack=red,
+                code,label = request(DUEL, previous,turn=turn,attack=red,
                                      curve=curve,original=p.slow_code,failure=failure)
                 failure = check(code)["first_counterexample"]
                 if failure is None:
@@ -194,12 +222,36 @@ def experiment(p, args, client):
                 failures.append([stage,attempt+1,failure])
                 previous = code
         except Exception as exc:
-            record(stage,exc)
+            if stage.endswith("blue"):
+                record(stage,exc)
+
+    if getattr(args, "match_calls", False):
+        # Each control is allocated as many provider attempts as both Duel roles combined.
+        # No Red prompts, generated attacks or timing results enter this loop.
+        for method in METHODS[:2]:
+            remaining = len(calls[DUEL]) - len(calls[method])
+            for _ in range(remaining):
+                previous = candidates.get(method, (p.slow_code,))[0]
+                feedback = {"original": p.slow_code}
+                try:
+                    if method == METHODS[1]:
+                        sample = generate(p.random_input_gen_code, sizes, "generate_random")
+                        feedback["random_curve"] = measure(previous, grid, [sample])
+                    candidates[method] = request(method, previous, **feedback)
+                except Exception as exc:
+                    record(method, exc)
 
     empty = dict(points=[], alpha=None, r2=None, max_n_ms=None, tle_triggered=False)
-    original = measure(p.slow_code,grid,suites) if suites else empty
+    reference = {}
+    original = measure(p.slow_code,grid,suites,fingerprints=reference) if suites else empty
+    # Additional private correctness sizes. The family can coincide with a Red attack.
+    held_out = generate(p.red_code, [127, 257]) if suites else []
+    if held_out:
+        small.append(held_out)
     row = dict(id=p.id,title=p.title,category=p.category,original=original,methods={})
-    for name in METHODS:
+    order = list(METHODS)
+    random.Random(getattr(args, "seed", 1783) + int(p.id[1:3])).shuffle(order)
+    for name in order:
         code,label = candidates.get(name, (None,"unavailable"))
         stats = empty
         passed = False
@@ -208,19 +260,27 @@ def experiment(p, args, client):
             passed = verdict["passed"]
             if not passed:
                 failures.append([name,verdict["first_counterexample"]])
-            stats = measure(code,grid,suites)
+            if passed:
+                observed = {}
+                stats = measure(code,grid,suites,fingerprints=observed)
+                mismatch = [n for n in reference if observed.get(n) != reference[n]]
+                if mismatch or not reference or stats["max_n_ms"] is None or original["points"][-1]["status"] == "ERROR":
+                    failures.append([name,"incomplete or divergent full-scale run",mismatch])
+                    passed = False
         before,after = original["max_n_ms"],stats["max_n_ms"]
         result = dict(equivalence_passed=passed,alpha=stats["alpha"],max_n_ms=after,
-                      speedup=before/after if passed and before and after else None,
+                      speedup=before/after if passed and before and after and min(before,after)>0.05 else None,
                       data_structure_used=label)
         if name == DUEL:
             result.update(rounds_used=len(history),r2=stats["r2"],points=stats["points"],
                           red_attack_summary=" | ".join(a["summary"] for a in attacks) or "FAILED")
+        curves[name] = stats["points"]
         row["methods"][name] = result
         if stats["points"] and stats["points"][-1]["status"] != "OK":
             failures.append([name,stats["points"][-1]])
+    row["methods"] = {name: row["methods"][name] for name in METHODS}
     replay = dict(**row,slow_code=p.slow_code,optimized_code=candidates.get(DUEL,[None])[0],
-                  attacks=attacks,history=history)
+                  attacks=attacks,history=history,calls=calls,curves=curves,order=order)
     return row,replay,failures
 
 
@@ -255,8 +315,16 @@ def export(args,rows,replays,errors):
 
     best = sorted((r for r in replays if score(r)>1),key=score,reverse=True)[:6]
     presets = dict(is_dry_run=dry,presets=best)
-    out = BASE / "results"
-    out.mkdir(exist_ok=True)
+    out = BASE / "runs" / (("fixture-" if dry else "live-") + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+    out.mkdir(parents=True, exist_ok=False)
+    print("Artifacts", out)
+    common = [r for r in rows if all(r["methods"][m]["speedup"] is not None for m in METHODS)]
+    details = dict(seed=args.seed, match_calls=args.match_calls, rounds=args.rounds,
+                   per_task={r["id"]: {k:r[k] for k in ("calls","curves","order")} for r in replays},
+                   common_tasks=[r["id"] for r in common], diagnostics=errors,
+                   paired_medians={m: statistics.median(r["methods"][m]["speedup"] for r in common)
+                                   if common else None for m in METHODS})
+    (out/"comparison.json").write_text(json.dumps(details,indent=2,allow_nan=False),encoding="utf8")
     lines = ["## WorstCaseBench-12 / " + ("DRY RUN (fixtures only)" if dry else "LIVE"), "",
              "| Problem | Static | Random fuzz | Duel |", "|---|---:|---:|---:|"]
     for row in rows:
@@ -285,9 +353,14 @@ def main():
     mode.add_argument("--dry-run",action="store_true")
     parser.add_argument("--rounds",type=int,default=2)
     parser.add_argument("--problems")
+    parser.add_argument("--seed",type=int,default=1783,help="method order seed")
+    parser.add_argument("--match-calls",action="store_true",
+                        help="allocate additional no-Red attempts to match Duel calls (extra API cost)")
     parser.add_argument("--red-model",choices=["deepseek-chat","deepseek-reasoner"],default="deepseek-chat")
     parser.add_argument("--blue-model",choices=["gemini-3.5-flash","gemini-3.5-flash-lite","gemini-flash-latest","gemini-2.5-flash","gemini-2.5-pro"],default="gemini-3.5-flash")
     args = parser.parse_args()
+    if args.match_calls and args.dry_run:
+        parser.error("--match-calls requires a live run")
     if args.rounds<1:
         parser.error("rounds must be positive")
     selected = PROBLEMS

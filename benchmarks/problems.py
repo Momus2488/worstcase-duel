@@ -168,7 +168,7 @@ return out
 
 add("p08_unique", "Longest Unique Substring", "strings", "last position window",
     "return ''.join(random.choices('abcdefgh',k=n))",
-    "return ''.join(chr(1000+i) for i in range(n))", """
+    "return ('abcdefgh' * ((n+7)//8))[:n]", """
 best = 0
 for i in range(len(x)):
     seen = set()

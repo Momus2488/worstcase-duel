@@ -1,30 +1,27 @@
 # WorstCaseDuel
 
 - **Live Demo**: https://worstcase-duel.onrender.com
-- **Live 12-Problem Benchmark Telemetry**: https://worstcase-duel.onrender.com/benchmark
+- **12-task benchmark snapshot**: https://worstcase-duel.onrender.com/benchmark
 - **GitHub Repository**: https://github.com/Momus2488/worstcase-duel
 
-WorstCaseDuel is an adversarial algorithmic complexity and data-structure optimization workbench. A Red Team model (DeepSeek) analyzes target code and writes a parameterized worst-case input generator. A Blue Team model (Gemini) refactors the code using better data structures or algorithms. Neither model grades the result: an isolated execution checker times both functions across input sizes, compares their outputs on selected inputs, and reports the fitted slope alongside the raw measurement points.
+Try **Instant Replay** without keys. Choose **Run Physical Oracle Locally** to replace the saved example with timings on your device. The free host can take a minute to wake up. The [results table](benchmarks/results/summary.md) is available directly on GitHub.
 
-## Why this exists
+A model can turn a list into a deque and leave the slowest line untouched. In the first example, removing the first item gets cheaper, but checking membership still scans the window. The second patch uses a set. Run both rounds to see what changed.
 
-A list membership check inside a loop, `list.pop(0)` on a growing queue, or re-sorting on every stream insert can pass every small unit test and still take quadratic time on distinct or adversarial inputs.
+## How the checker works
 
-Asking a single LLM to inspect and rewrite its own code without execution feedback leaves two common failure modes: the model makes surface-level syntax edits that keep the asymptotic bottleneck intact, or it silently changes edge-case behavior while claiming a speedup. WorstCaseDuel puts timing curves and differential output checks in the loop before accepting any patch.
+- DeepSeek proposes a workload. Gemini sees the original code and timing curve and proposes a patch. The browser owns the size grid and runs JavaScript or Python (Pyodide 0.27.5) in Workers.
+- The checker compares return values and post-call arguments on separate copies. It tries edge cases, eight distinct random sizes and three adversarial sizes. One repair attempt can use the first mismatch.
+- Completed benchmark pairs must match exact structured fingerprints of inputs, outputs and post-call arguments. The browser uses a 1,500 ms task timeout. The reported ratio uses the largest completed pair above 0.05 ms on both sides. Timeout budgets never enter this ratio.
+- Use **Live Duel → Test inputs** to edit the scale grid, argument arrays and generator for a custom synchronous function. Live requests send source and diagnostic summaries to external model providers. Remove private data before running them.
 
-## What it does
+See [architecture and limits](docs/architecture.md).
 
-- Zero-instrumentation browser execution: runs Python (via Pyodide `v0.27.5` WASM in a Web Worker) and JavaScript (in a dedicated Web Worker) directly in the browser with a hard `1500ms` per-scale `worker.terminate()` cutoff, explicit `TLE` vs `SKIPPED` status tracking, deterministic paired-input seeding, and worker cleanup between duels.
-- Three-layer differential output check: copies arguments twice before execution so in-place mutations cannot leak across implementations, rejects `NaN`/`Infinity`, enforces exact integer and boolean equality (applying `1e-6` tolerance only to finite floats), and tests preset edge cases, small random inputs, and 3 scaled-down Red inputs per generator. On failure, a summary of the first mismatch triggers up to one automatic Blue Team repair attempt.
-- Empirical complexity fitting: filters sub-`0.05ms` noise, fits $\ln T = \hat{\alpha}\ln N + b$ when at least two distinct input sizes survive filtering, labels sub-floor runs as `Below noise floor (<0.05ms)`, and never declares a patch successful if large-scale execution hits `ERROR` or `TLE`.
-- Instant Replay and Live Duel modes: includes 6 curated Python and JavaScript browser replay presets (`sliding_window_dup`, `range_sum_updates`, `prefix_log_search`, `stream_top_k`, `queue_dedup_shift`, `subarray_target_sum`) that work with zero API keys, plus a Live Duel mode for custom code using server keys or Bring-Your-Own-Key (BYOK) headers. In live browser E2E verification on `queue_dedup_shift` (`deepseek-chat` vs `gemini-3.5-flash` in the JS Web Worker), Round 1 achieved a `38.1x` measured speedup (`alpha: 1.88 -> 0.87`, `16/16` equivalence cases passed).
-- Offline ablation harness and `/benchmark` dashboard: `benchmarks/` implements `WorstCaseBench-12` (12 Python tasks across 6 categories, distinct from the 6 browser replay presets) and writes schema-validated JSON (`contracts/benchmark-schema.json`, v1.0.0) rendered on `/benchmark`.
+## Historical live run · WorstCaseBench-12
 
-See [docs/architecture.md](docs/architecture.md) for diagrams, worker lifecycle details, regression formulas, and API guardrails.
+This snapshot predates the full-scale comparison and workload bounds. It has not been rerun under the new protocol.
 
-## Live benchmark results (`WorstCaseBench-12`)
-
-Source artifact: `benchmarks/results/summary.json` (`schema_version: "1.0.0"`, `is_dry_run: false`, `generated_at: 2026-12-19T02:54:01+08:00`, Red Team `deepseek-chat` vs Blue Team `gemini-3.5-flash`).
+Source artifact: `benchmarks/results/summary.json` (`schema_version: "1.0.0"`, `is_dry_run: false`, `generated_at: 2026-12-19T02:54:01.881033+08:00`, Red Team `deepseek-chat` vs Blue Team `gemini-3.5-flash`).
 
 All three workflows were evaluated on the same generated worst-case inputs per task across 12 Python tasks (6 categories: `hash_set`, `window`, `prefix`, `strings`, `heap`, `graph_dp`). Failed runs are excluded from median speedups.
 
@@ -51,19 +48,19 @@ All three workflows were evaluated on the same generated worst-case inputs per t
 | Online Undirected Connectivity (`p11_graph`) | `graph_dp` | 65.91x | 90.48x | 92.34x |
 | Longest Path in a Forward DAG (`p12_dag`) | `graph_dp` | N/A (TLE fixed) | N/A (TLE fixed) | N/A (TLE fixed) |
 
-### Key findings and honest diagnostics
+### What the numbers support
 
-- Median speedup on passing tasks: `worstcase_duel` reached `155.56x` (+33.4% over `baseline_static` at `116.60x`, +89.6% over `baseline_random_fuzz` at `82.07x`). Standout task gains came from `Autocomplete Counts` (`467.77x` via duplicate-word aggregation plus prefix frequency map vs `80.93x` Static / `73.65x` Random), `Sliding Window Duplicate Check` (`224.16x` vs `148.14x` / FAIL), `Streaming Tenth Largest` (`155.56x` vs `85.06x` / `125.20x`), and `Point Adds and Inclusive Prefix Queries` (`102.65x` via coordinate-compressed Fenwick Tree vs FAIL / `37.58x`).
-- Why `worstcase_duel` failed on 2/12 tasks (`p05_zero`, `p10_rooms`): diagnostic logs (`benchmarks/results/summary.md`) show upstream `JSONDecodeError` in the offline harness on both Blue rounds (the same parser error also caused `baseline_static` to fail `p06_bit` and `baseline_random_fuzz` to fail `p01_sliding_dup`, `p05_zero`, and `p10_rooms`). Every `worstcase_duel` patch that parsed successfully (10/10) passed all three equivalence layers.
-- Why `p12_dag` reports `N/A` speedup and `100%` TLE resolution: the unoptimized code hit a `2.0s` TLE at `n = 640` (`alpha = 3.08`), leaving no largest-scale baseline timing. All three methods resolved the TLE with 1D topological DP (`4.77ms` to `5.16ms` at `n = 1280`), yielding `100%` (`1/1`) TLE resolution.
-- Why `worstcase_duel` mean post-patch $\hat{\alpha}$ (`1.25`) is slightly higher than `baseline_static` (`1.16`): three very fast Duel patches (`p07_trie`, `p08_unique`, `p09_top`) ran below the `0.05ms` filter at most scales so their $\hat{\alpha}$ values are `null` and excluded from the mean, leaving 7 tasks including the dense-DAG `p12_dag` (`O(V + E) = O(n^2)` on complete DAGs, `alpha = 2.08`) and long-prefix hashing `p02_logs` (`alpha = 1.94`).
-- Experimental scope caveat: this run compares complete workflows (`baseline_static` single call vs 2-round `worstcase_duel` with retry) without equal-budget or same-model controls. See `application/technical_highlights.md` for planned controls.
+The median columns use **10 Static, 8 Random and 9 Duel** timings. Among the seven tasks timed by all three methods, the respective medians were **80.93×, 90.48× and 155.56×**. Duel beat Static on four of those seven. Static passed one more task overall. The workflow budgets differed, and Duel saw the generators used for evaluation.
+
+- [Diagnostics](benchmarks/results/summary.md) record six failed method/task combinations with JSON decoding errors. Both Duel misses occurred on both rounds. This does not establish why parsing failed.
+- The only original timeout occurred on the DAG at N=640. All three candidates reached N=1280. No ratio is available for that task.
+- Post-patch mean slopes use 11, 8 and 7 tasks. The second log workload grew as N² in characters. Its slope mixes string length with record count. Red success counts an original timeout or slope of at least 1.5, without requiring improvement over random generation.
 
 ## Quick start
 
 ### 1. Run the web workbench
 
-Requirements: Node.js 20+ and `pnpm`.
+Requirements: Node.js 22+ and `pnpm`.
 
 ```bash
 cd web
@@ -82,7 +79,7 @@ DEEPSEEK_RED_MODEL=deepseek-chat
 GEMINI_API_KEY=AIza-your-gemini-key-here
 GEMINI_BLUE_MODEL=gemini-3.5-flash
 
-# Optional per-IP rate limit for single-instance hosted demos
+# Shared hourly request limit for a single process
 RATE_LIMIT_MAX_PER_HOUR=20
 ```
 
@@ -105,6 +102,9 @@ python benchmarks/run_duel_bench.py --dry-run
 
 # Live ablation run (reads DEEPSEEK_API_KEY and GEMINI_API_KEY from .env.local or env)
 python benchmarks/run_duel_bench.py --live --rounds 2
+
+# Optional extra paid baseline calls, with token counts recorded when supplied
+python benchmarks/run_duel_bench.py --live --rounds 2 --match-calls
 ```
 
 ## Repository structure
@@ -120,9 +120,10 @@ worstcase-duel/
 └── .env.local.example    # Environment variable template
 ```
 
-## Limitations and security notes
+## Reproducibility and security
 
-- Wall-clock variance: absolute timings vary across machines, browser tabs, and Pyodide WASM warm-up. Fitted slopes ($\hat{\alpha}$) are always presented alongside raw timing points and valid point counts.
-- Differential testing is not formal proof: checking edge cases, small random inputs, and 3 scaled-down Red inputs per generator catches common regressions on pure deterministic functions, but cannot rule out bugs that appear only at large `N` or in stateful/I/O-bound code.
-- Isolation boundaries: a timeout stops a stalled browser worker thread, and the offline harness uses `python -I` subprocesses with `2.0s` timeouts. Browser workers do not provide full OS permission isolation; untrusted Python in production should run in a disposable environment with restricted permissions and no access to application credentials.
-- API guardrails: Next.js API routes never execute user code, cap raw request bodies at `64 KB` before JSON parsing (`413`), pin default models (`deepseek-chat` / `gemini-3.5-flash`) and output token limits (`2500` Red / `4096` Blue with `thinkingBudget: 512`) on shared server keys, validate upstream JSON envelopes with Zod (filtering `thought: true` parts and clamping descriptive text fields), and never log or return API keys.
+Each CLI run writes a fresh directory under `benchmarks/runs/`. Inspect `comparison.json` for the common cohort, raw curves, method order, attempts and token usage. The order seed is configurable. Call matching still leaves token and monetary budgets unequal. Existing snapshots remain unchanged.
+
+The Render blueprint disables shared keys. BYOK credentials live in page memory and transit the application server over HTTPS. For a private instance, configure server credentials, a provider spending cap and a trusted ingress before setting `SHARED_DEMO_KEYS=enabled`. Production defaults to BYOK. In-memory quotas reset on restart.
+
+Use a disposable host with restricted permissions and no sensitive files for live offline experiments. The subprocess timeout, import checks and browser Worker restrictions do not provide OS isolation. Timings vary by device. A completed test suite provides evidence only for the cases checked.

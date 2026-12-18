@@ -27,7 +27,7 @@ interface PyodideInstance {
 type LoadPyodideFn = (options: { indexURL: string }) => Promise<PyodideInstance>;
 
 const PYTHON_HARNESS = `
-import copy
+import copy, hashlib
 from decimal import Decimal
 import inspect
 import json
@@ -35,8 +35,8 @@ import math
 import random
 import time
 
-_WCD_RANDOM_SCALES = [6, 6, 6, 12, 12, 12, 20, 20]
-_WCD_RED_SCALES = [10, 20, 35]
+_WCD_RANDOM_SCALES = [6, 7, 9, 12, 13, 17, 20, 127]
+_WCD_RED_SCALES = [10, 35, 131]
 
 def _wcd_summarize(val, max_len=140):
     try:
@@ -55,7 +55,7 @@ def _wcd_deep_equal(a, b, tol=1e-6, _seen=None):
         return type(a) is bool and type(b) is bool and a == b
     # 2. Numeric checks BEFORE \`a is b\` so NaN/Inf never pass via object identity
     if isinstance(a, (int, float)) or isinstance(b, (int, float)):
-        if not (isinstance(a, (int, float)) and isinstance(b, (int, float))):
+        if type(a) is not type(b):
             return False
         # Strict arbitrary-precision integer equality (never convert int-vs-int to float)
         if type(a) is int and type(b) is int:
@@ -69,8 +69,6 @@ def _wcd_deep_equal(a, b, tol=1e-6, _seen=None):
         da = Decimal.from_float(a) if isinstance(a, float) else Decimal(a)
         db = Decimal.from_float(b) if isinstance(b, float) else Decimal(b)
         return abs(da - db) <= Decimal(str(tol))
-    if a is b:
-        return True
     if type(a) is not type(b):
         return False
     pair_key = (id(a), id(b))
@@ -82,7 +80,7 @@ def _wcd_deep_equal(a, b, tol=1e-6, _seen=None):
         _seen.add(pair_key)
         return all(_wcd_deep_equal(x, y, tol, _seen) for x, y in zip(a, b))
     if isinstance(a, dict):
-        if len(a) != len(b) or set(a.keys()) != set(b.keys()):
+        if len(a) != len(b) or {_wcd_hash(k) for k in a} != {_wcd_hash(k) for k in b}:
             return False
         _seen.add(pair_key)
         return all(_wcd_deep_equal(a[k], b[k], tol, _seen) for k in a)
@@ -95,7 +93,7 @@ def _wcd_deep_equal(a, b, tol=1e-6, _seen=None):
         for item_a in a:
             matched = False
             for idx, item_b in enumerate(b_list):
-                if not used[idx] and _wcd_deep_equal(item_a, item_b, tol, _seen):
+                if not used[idx] and _wcd_deep_equal(item_a, item_b, tol, _seen.copy()):
                     used[idx] = True
                     matched = True
                     break
@@ -158,6 +156,23 @@ def _wcd_compile_generator(code):
             return val
     raise ValueError("Generator code must define a callable (e.g. def generate_worst_case(n):).")
 
+def _wcd_hash(value):
+    def encode(x):
+        if type(x) in (int, float, str, bool, type(None)):
+            return (type(x).__name__, x)
+        if isinstance(x, dict):
+            return ("dict", sorted((encode(k), encode(v)) for k,v in x.items()))
+        if isinstance(x, (list, tuple, set, frozenset)):
+            items = [encode(v) for v in x]
+            if isinstance(x, (set, frozenset)):
+                items.sort()
+            return (type(x).__name__, items)
+        raise TypeError("Use synchronous functions and structured data")
+    data = json.dumps(encode(value), allow_nan=False).encode()
+    if len(data) > 8388608:
+        raise ValueError("Comparison payload exceeds 8 MiB")
+    return hashlib.sha256(data).hexdigest()
+
 def _wcd_run_benchmark(code, fn_name, generator_code, n, seed=None):
     # Isolate Python global random module state across tasks
     saved_rng_state = random.getstate()
@@ -178,7 +193,7 @@ def _wcd_run_benchmark(code, fn_name, generator_code, n, seed=None):
         random.seed()
         first_args = copy.deepcopy(base_args)
         t0 = time.perf_counter()
-        fn(*first_args)
+        output = fn(*first_args)
         first_ms = max(0.0, (time.perf_counter() - t0) * 1000.0)
 
         measured_ms = first_ms
@@ -196,6 +211,8 @@ def _wcd_run_benchmark(code, fn_name, generator_code, n, seed=None):
             "ok": True,
             "time_ms": round(measured_ms, 4),
             "inputSummary": input_summary,
+            "inputHash": _wcd_hash(base_args),
+            "outputHash": _wcd_hash((output, first_args)),
         })
     except Exception as exc:
         return json.dumps({
@@ -254,7 +271,7 @@ def _wcd_run_equivalence(original_code, optimized_code, fn_name, edge_cases_json
 
         planned_total = len(cases) + len(_WCD_RANDOM_SCALES) + len(_WCD_RED_SCALES)
 
-        # Layer 2: 8 random small inputs (n in [6, 12, 20])
+        # Layer 2: 8 distinct random sizes
         try:
             rand_gen = _wcd_compile_generator(random_gen_code)
         except Exception as exc:
@@ -289,7 +306,7 @@ def _wcd_run_equivalence(original_code, optimized_code, fn_name, edge_cases_json
                     },
                 })
 
-        # Layer 3: 3 scaled-down red inputs (n in [10, 20, 35])
+        # Layer 3: 3 scaled-down red inputs (n in [10, 35, 131])
         try:
             red_gen = _wcd_compile_generator(red_gen_code)
         except Exception as exc:
@@ -363,7 +380,7 @@ def _wcd_run_equivalence(original_code, optimized_code, fn_name, edge_cases_json
                     },
                 })
 
-            if not _wcd_deep_equal(expected, actual):
+            if not _wcd_deep_equal(expected, actual) or not _wcd_deep_equal(orig_args, opt_args):
                 return json.dumps({
                     "passed": False,
                     "totalCases": total_cases,
@@ -465,6 +482,8 @@ workerSelf.addEventListener("message", async (event: MessageEvent<SandboxWorkerR
           ok: boolean;
           time_ms: number | null;
           inputSummary?: string;
+          inputHash?: string;
+          outputHash?: string;
           error?: string;
         };
         const response: SandboxWorkerResponse = {
@@ -473,6 +492,8 @@ workerSelf.addEventListener("message", async (event: MessageEvent<SandboxWorkerR
           ok: parsed.ok,
           time_ms: parsed.time_ms,
           inputSummary: parsed.inputSummary,
+          inputHash: parsed.inputHash,
+          outputHash: parsed.outputHash,
           error: parsed.error,
         };
         workerSelf.postMessage(response);

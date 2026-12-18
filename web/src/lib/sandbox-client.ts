@@ -75,6 +75,7 @@ class SandboxWorkerHandle {
   private worker: Worker | null = null;
   private isReady = false;
   private pending: PendingTask | null = null;
+  private generation = 0;
   private queue: Promise<void> = Promise.resolve();
 
   constructor(language: SupportedLanguage) {
@@ -85,6 +86,7 @@ class SandboxWorkerHandle {
     const worker = createWorkerForLanguage(this.language);
 
     worker.addEventListener("message", (event: MessageEvent<SandboxWorkerResponse>) => {
+      if (worker !== this.worker) return;
       const response = event.data;
       if (!response || typeof response.id !== "string") return;
       if (!this.pending || this.pending.id !== response.id) return;
@@ -101,6 +103,7 @@ class SandboxWorkerHandle {
     });
 
     worker.addEventListener("error", (event: ErrorEvent) => {
+      if (worker !== this.worker) return;
       const message = event.message || "Sandbox worker crashed unexpectedly.";
       this.destroyWorker("RUNTIME", message);
     });
@@ -178,7 +181,13 @@ class SandboxWorkerHandle {
     const response = await this.sendRaw(
       { id: nextRequestId(`${this.language}-init`), type: "init" },
       initTimeout
-    );
+    ).catch(err => {
+      if (err instanceof SandboxWorkerError && err.kind === "TERMINATED") throw err;
+      this.destroyWorker("RUNTIME", "Initialization failed");
+      throw new Error(this.language === "python"
+        ? "Pyodide could not load. Check CDN access, use JavaScript or try Instant Replay."
+        : "JavaScript Worker could not start. Try Instant Replay.");
+    });
 
     if (response.type !== "ready") {
       throw new SandboxWorkerError(
@@ -197,8 +206,14 @@ class SandboxWorkerHandle {
     buildRequest: (id: string) => SandboxWorkerRequest,
     timeoutMs: number
   ): Promise<SandboxWorkerResponse> {
+    const generation = this.generation;
+    const check = () => {
+      if (generation !== this.generation) throw new SandboxWorkerError("TERMINATED", "Cancelled");
+    };
     const execute = async (): Promise<SandboxWorkerResponse> => {
+      check();
       await this.ensureReady();
+      check();
       const id = nextRequestId(this.language);
       return this.sendRaw(buildRequest(id), timeoutMs);
     };
@@ -213,6 +228,7 @@ class SandboxWorkerHandle {
   }
 
   terminate(): void {
+    this.generation++;
     this.destroyWorker("TERMINATED", "Sandbox worker terminated by user.");
   }
 }
@@ -278,7 +294,7 @@ async function runBenchmarkInternal(params: {
   const inputSummaries: Record<number, string> = {};
   let firstTleN: number | null = null;
 
-  for (const rawN of params.scaleGrid) {
+  for (const rawN of [...new Set(params.scaleGrid)].sort((a, b) => a - b)) {
     const n = Math.max(1, Math.floor(rawN));
 
     // Mark larger unmeasured scales as SKIPPED (never fabricate TLE for skipped points)
@@ -325,11 +341,13 @@ async function runBenchmarkInternal(params: {
       if (
         response.ok &&
         typeof response.time_ms === "number" &&
-        Number.isFinite(response.time_ms)
+        Number.isFinite(response.time_ms) && response.time_ms >= 0 && response.inputHash && response.outputHash
       ) {
         results.push({
           n,
           time_ms: response.time_ms,
+          inputHash: response.inputHash,
+          outputHash: response.outputHash,
           status: "OK",
         });
       } else {
@@ -352,15 +370,7 @@ async function runBenchmarkInternal(params: {
           });
           continue;
         }
-        if (err.kind === "TERMINATED") {
-          results.push({
-            n,
-            time_ms: null,
-            status: "ERROR",
-            error: err.message,
-          });
-          break;
-        }
+        if (err.kind === "TERMINATED") throw err;
         results.push({
           n,
           time_ms: null,
@@ -368,12 +378,7 @@ async function runBenchmarkInternal(params: {
           error: err.message,
         });
       } else {
-        results.push({
-          n,
-          time_ms: null,
-          status: "ERROR",
-          error: err instanceof Error ? err.message : String(err),
-        });
+        throw err;
       }
     }
   }
@@ -483,6 +488,7 @@ export async function verifyEquivalenceInSandbox(params: {
   }
 
   const handle = handles[params.language];
+  handle.terminate();
 
   try {
     const response = await handle.runExclusive(
@@ -516,6 +522,7 @@ export async function verifyEquivalenceInSandbox(params: {
 
     return response.report;
   } catch (err) {
+    if (!(err instanceof SandboxWorkerError) || err.kind === "TERMINATED") throw err;
     const errorMsg = err instanceof Error ? err.message : String(err);
     const isTle = err instanceof SandboxWorkerError && err.kind === "TLE";
     return {

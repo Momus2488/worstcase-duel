@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RANDOM_EQUIV_SCALES, RED_SCALED_EQUIV_SCALES } from "./sandbox-logic";
 import { NextRequest } from "next/server";
 import {
   BlueTeamRequestSchema,
@@ -295,12 +296,12 @@ describe("SlidingWindowRateLimiter", () => {
     expect(r4.allowed).toBe(true);
   });
 
-  it("extracts client IP from proxy headers", () => {
+  it("ignores untrusted forwarded headers", () => {
     const h = new Headers({
       "x-forwarded-for": "203.0.113.10, 10.0.0.1",
       "x-real-ip": "198.51.100.2",
     });
-    expect(extractClientIp(h)).toBe("203.0.113.10");
+    expect(extractClientIp(h)).toBe("unverified");
   });
 });
 
@@ -387,7 +388,7 @@ describe("PRESET_PROBLEMS validity and JS equivalence verification", () => {
       }
 
       // Layer 2: Random generated cases
-      for (const n of [6, 12, 20, 35]) {
+      for (const n of RANDOM_EQUIV_SCALES) {
         const args = randomGen(n);
         const expected = slowFn(...structuredClone(args));
         const actual = optFn(...structuredClone(args));
@@ -395,7 +396,7 @@ describe("PRESET_PROBLEMS validity and JS equivalence verification", () => {
       }
 
       // Layer 3: Scaled-down Red worst-case inputs
-      for (const n of [10, 20, 40]) {
+      for (const n of RED_SCALED_EQUIV_SCALES) {
         const args = redGen(n);
         const expected = slowFn(...structuredClone(args));
         const actual = optFn(...structuredClone(args));

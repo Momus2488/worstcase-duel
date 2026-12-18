@@ -63,24 +63,22 @@ export default function ArenaStudioPage() {
   const [liveProgress, setLiveProgress] = useState<DuelProgressEvent | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [sandboxState, setSandboxState] = useState<SandboxState>("ready");
-  const [sandboxVerifiedTag, setSandboxVerifiedTag] = useState<boolean>(false);
 
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [apiOverrides, setApiOverrides] = useState<ApiKeyOverrides>({});
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  // Hydrate optional BYOK settings from localStorage
+  const [gridText, setGridText] = useState(initialPreset.defaultScaleGrid.join(", "));
+  const liveDraft = useRef<{
+    preset: string; code: string; name: string; edges: string; generator: string; grid: string;
+  } | null>(null);
+  const [edges, setEdges] = useState(initialPreset.edgeCasesJson);
+  const [generator, setGenerator] = useState(initialPreset.randomGenCode);
+
+  // Remove credentials saved by earlier releases. Keep new keys in memory only.
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as ApiKeyOverrides;
-        setApiOverrides(parsed);
-      }
-    } catch {
-      // Ignore storage access failures
-    }
+    try { window.localStorage.removeItem(STORAGE_KEY); } catch { /* storage unavailable */ }
   }, []);
 
   // Terminate isolated browser workers on page unmount
@@ -109,12 +107,16 @@ export default function ArenaStudioPage() {
     setLanguage(preset.language);
     setFnName(preset.fnName);
     setOriginalCode(preset.slowCode);
-    setRounds(preset.replayRounds);
+    liveDraft.current = null;
+    setGridText(preset.defaultScaleGrid.join(", "));
+    setEdges(preset.edgeCasesJson);
+    setGenerator(preset.randomGenCode);
+    setRounds(mode === "replay" ? preset.replayRounds : []);
+    setSandboxState("ready");
     setSelectedRoundIndex(Math.max(0, preset.replayRounds.length - 1));
     setErrorMessage(null);
     setLiveProgress(null);
-    setSandboxVerifiedTag(false);
-  }, []);
+  }, [mode]);
 
   const handleLanguageChange = useCallback(
     (nextLang: SupportedLanguage) => {
@@ -131,20 +133,6 @@ export default function ArenaStudioPage() {
 
   const handleSaveSettings = useCallback((next: ApiKeyOverrides) => {
     setApiOverrides(next);
-    try {
-      if (
-        !next.deepseekApiKey &&
-        !next.geminiApiKey &&
-        !next.redModel &&
-        !next.blueModel
-      ) {
-        window.localStorage.removeItem(STORAGE_KEY);
-      } else {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      }
-    } catch {
-      // Ignore storage write failures
-    }
   }, []);
 
   const handleStopDuel = useCallback(() => {
@@ -160,14 +148,47 @@ export default function ArenaStudioPage() {
     });
   }, [rounds.length]);
 
+  function clearResults() {
+    setRounds([]);
+    setLiveProgress(null);
+    setErrorMessage(null);
+    setSandboxState("ready");
+  }
+
+  function changeMode(next: DuelMode) {
+    if (next === mode || isRunning) return;
+    clearResults();
+    setMode(next);
+    if (next === "replay") {
+      liveDraft.current = {preset: selectedPresetId, code: originalCode, name: fnName, edges, generator, grid: gridText};
+      setRounds(currentPreset.replayRounds);
+      setSelectedRoundIndex(currentPreset.replayRounds.length - 1);
+      setOriginalCode(currentPreset.slowCode);
+      setFnName(currentPreset.fnName);
+      setEdges(currentPreset.edgeCasesJson);
+      setGenerator(currentPreset.randomGenCode);
+      setGridText(currentPreset.defaultScaleGrid.join(", "));
+    } else if (!isModifiedFromPreset && liveDraft.current?.preset === selectedPresetId) {
+      const draft = liveDraft.current;
+      setOriginalCode(draft.code);
+      setFnName(draft.name);
+      setEdges(draft.edges);
+      setGenerator(draft.generator);
+      setGridText(draft.grid);
+    }
+  }
+
   const handleStartDuel = useCallback(async () => {
     setErrorMessage(null);
-    setSandboxVerifiedTag(false);
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
     if (mode === "replay") {
+      if (isModifiedFromPreset) {
+        setErrorMessage("Replay uses saved code. Reset the preset or choose Live Duel for edits.");
+        return;
+      }
       const targetRounds = currentPreset.replayRounds;
       setIsRunning(true);
       setSandboxState("running");
@@ -193,11 +214,8 @@ export default function ArenaStudioPage() {
           });
           await sleepAbortable(280, controller.signal);
 
-          setRounds((prev) => {
-            const next = [...prev, r];
-            setSelectedRoundIndex(next.length - 1);
-            return next;
-          });
+          setRounds(prev => [...prev, r]);
+          setSelectedRoundIndex(r.round - 1);
         }
 
         setLiveProgress({
@@ -208,6 +226,7 @@ export default function ArenaStudioPage() {
         });
         setSandboxState("ready");
       } catch (err) {
+        if (controller.signal.aborted) return;
         if (err instanceof DOMException && err.name === "AbortError") {
           setSandboxState("terminated");
         } else {
@@ -215,12 +234,24 @@ export default function ArenaStudioPage() {
           setErrorMessage(err instanceof Error ? err.message : "Replay failed.");
         }
       } finally {
-        setIsRunning(false);
+        if (abortControllerRef.current === controller) setIsRunning(false);
       }
       return;
     }
 
-    // Live Duel Mode
+    const grid = gridText.split(",").map(value => Number(value.trim()));
+    if (grid.length < 3 || grid.length > 10 || grid.some((n,i) =>
+      !Number.isSafeInteger(n) || n <= (grid[i-1] ?? 0) || n > 500_000)) {
+      setErrorMessage("Use 3 to 10 increasing sizes from 1 to 500000 in Test inputs.");
+      return;
+    }
+    try {
+      const cases = JSON.parse(edges);
+      if (!Array.isArray(cases) || !cases.length || !cases.every(Array.isArray) || !generator.trim()) throw Error();
+    } catch {
+      setErrorMessage("Open Test inputs. Provide a nonempty JSON array of argument arrays and a generator.");
+      return;
+    }
     if (!fnName.trim() || !originalCode.trim()) {
       setErrorMessage("Please provide both a target function name and source code before starting Live Duel.");
       return;
@@ -236,28 +267,26 @@ export default function ArenaStudioPage() {
         language,
         fnName: fnName.trim(),
         originalCode,
-        edgeCasesJson: currentPreset.edgeCasesJson,
-        randomGenCode: currentPreset.randomGenCode,
-        scaleGrid: currentPreset.defaultScaleGrid,
+        edgeCasesJson: edges,
+        randomGenCode: generator,
+        scaleGrid: grid,
         maxRounds: 2,
         timeoutMs: 1500,
         apiOverrides,
         signal: controller.signal,
-        onProgress: (ev) => setLiveProgress(ev),
+        onProgress: (ev) => { if (!controller.signal.aborted) setLiveProgress(ev); },
         onRoundComplete: (roundResult) => {
-          setRounds((prev) => {
-            const next = [...prev, roundResult];
-            setSelectedRoundIndex(next.length - 1);
-            return next;
-          });
+          if (controller.signal.aborted) return;
+          setRounds(prev => [...prev, roundResult]);
+          setSelectedRoundIndex(roundResult.round - 1);
         },
       });
 
-      if (!result.aborted) {
+      if (!controller.signal.aborted && !result.aborted) {
         setSandboxState("ready");
-        setSandboxVerifiedTag(true);
       }
     } catch (err) {
+      if (controller.signal.aborted) return;
       setSandboxState("error");
       setErrorMessage(
         err instanceof Error
@@ -265,9 +294,12 @@ export default function ArenaStudioPage() {
           : "Live Duel failed. Configure DeepSeek & Gemini API keys or switch to Instant Replay."
       );
     } finally {
-      setIsRunning(false);
+      if (abortControllerRef.current === controller) {
+        terminateAllSandboxes();
+        setIsRunning(false);
+      }
     }
-  }, [apiOverrides, currentPreset, fnName, language, mode, originalCode]);
+  }, [apiOverrides, currentPreset, fnName, language, mode, originalCode, edges, generator, gridText, isModifiedFromPreset]);
 
   const handleVerifyActiveInSandbox = useCallback(async () => {
     if (!activeRound || isRunning) return;
@@ -292,17 +324,17 @@ export default function ArenaStudioPage() {
         language,
         fnName: fnName.trim() || currentPreset.fnName,
         originalCode,
-        edgeCasesJson: currentPreset.edgeCasesJson,
-        randomGenCode: currentPreset.randomGenCode,
+        edgeCasesJson: edges,
+        randomGenCode: generator,
         round: activeRound,
         timeoutMs: 1500,
         signal: controller.signal,
       });
 
+      if (controller.signal.aborted) return;
       setRounds((prev) =>
         prev.map((item, idx) => (idx === selectedRoundIndex ? verifiedRound : item))
       );
-      setSandboxVerifiedTag(true);
       setSandboxState("ready");
       setLiveProgress({
         round: verifiedRound.round,
@@ -311,6 +343,7 @@ export default function ArenaStudioPage() {
         message: `Live browser sandbox verification finished (${verifiedRound.equivalence.passedCases}/${verifiedRound.equivalence.totalCases} oracle cases).`,
       });
     } catch (err) {
+      if (controller.signal.aborted) return;
       if (err instanceof DOMException && err.name === "AbortError") {
         setSandboxState("terminated");
       } else {
@@ -320,13 +353,16 @@ export default function ArenaStudioPage() {
         );
       }
     } finally {
-      setIsRunning(false);
+      if (abortControllerRef.current === controller) {
+        terminateAllSandboxes();
+        setIsRunning(false);
+      }
     }
   }, [
     activeRound,
-    currentPreset.edgeCasesJson,
+    edges,
     currentPreset.fnName,
-    currentPreset.randomGenCode,
+    generator,
     fnName,
     isRunning,
     language,
@@ -362,7 +398,7 @@ export default function ArenaStudioPage() {
         selectedPresetId={selectedPresetId}
         onPresetChange={applyPreset}
         mode={mode}
-        onModeChange={setMode}
+        onModeChange={changeMode}
         hasCustomKeys={hasCustomKeys}
         onOpenSettings={() => setIsSettingsOpen(true)}
         isRunning={isRunning}
@@ -383,7 +419,7 @@ export default function ArenaStudioPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            {sandboxVerifiedTag && (
+            {activeRound?.measured && (
               <span className="rounded border border-arena-emerald/40 bg-arena-emerald/10 px-2 py-0.5 font-mono text-[10px] uppercase text-arena-emerald">
                 Live Worker Measured
               </span>
@@ -400,6 +436,27 @@ export default function ArenaStudioPage() {
             </button>
           </div>
         </div>
+
+        {mode === "live" && (
+          <details className="rounded border border-arena-border p-3 text-xs text-slate-300">
+            <summary className="cursor-pointer">Test inputs · Edit these when changing the function signature</summary>
+            <p className="my-2">Use synchronous functions. Each edge case is an array of arguments. Source and mismatch summaries go to the model providers. Remove secrets first.</p>
+            <label className="mb-3 block">Benchmark sizes · 3–10 increasing integers
+              <input className="mt-1 w-full rounded bg-arena-bg p-2 font-mono" value={gridText}
+                disabled={isRunning} onChange={e => { clearResults(); setGridText(e.target.value); }} />
+            </label>
+            <div className="grid gap-3 md:grid-cols-2">
+              <label>Edge cases (JSON)
+                <textarea disabled={isRunning} value={edges} onChange={e => { clearResults(); setEdges(e.target.value); }}
+                  className="mt-1 h-36 w-full rounded bg-arena-bg p-2 font-mono" />
+              </label>
+              <label>Random generator · {language === "python" ? "generate_random(n)" : "generateRandom(n)"}
+                <textarea disabled={isRunning} value={generator} onChange={e => { clearResults(); setGenerator(e.target.value); }}
+                  className="mt-1 h-36 w-full rounded bg-arena-bg p-2 font-mono" />
+              </label>
+            </div>
+          </details>
+        )}
 
         {/* Error Banner */}
         {errorMessage && (
@@ -422,9 +479,8 @@ export default function ArenaStudioPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setMode("replay");
-                  setErrorMessage(null);
-                  applyPreset(selectedPresetId);
+                  if (mode === "live") changeMode("replay");
+                  else applyPreset(selectedPresetId);
                 }}
                 className="rounded border border-arena-border bg-arena-bg px-2.5 py-1 font-mono text-[11px] text-arena-emerald hover:border-arena-emerald/50"
               >
@@ -434,6 +490,12 @@ export default function ArenaStudioPage() {
           </div>
         )}
 
+        {activeRound?.status === "error" && (
+          <p className="text-sm text-rose-300" role="status">
+            {activeRound.afterPoints.find(p => p.status === "ERROR")?.error ??
+              "No verdict. Check that the generator produces the same inputs for both implementations."}
+          </p>
+        )}
         {/* Physical Verdict KPI Strip */}
         <VerdictBanner round={activeRound} isRunning={isRunning} />
 
@@ -445,12 +507,11 @@ export default function ArenaStudioPage() {
               language={language}
               mode={mode}
               fnName={fnName}
-              onFnNameChange={setFnName}
+              onFnNameChange={(value) => { clearResults(); setFnName(value); }}
               originalCode={originalCode}
-              onOriginalCodeChange={setOriginalCode}
+              onOriginalCodeChange={(value) => { clearResults(); setOriginalCode(value); }}
               onResetToPreset={() => {
-                setFnName(currentPreset.fnName);
-                setOriginalCode(currentPreset.slowCode);
+                applyPreset(selectedPresetId);
               }}
               isModifiedFromPreset={isModifiedFromPreset}
               activeRound={activeRound}

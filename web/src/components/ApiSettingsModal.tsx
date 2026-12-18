@@ -90,10 +90,10 @@ export function ApiSettingsModal({
           <div className="flex items-start gap-2.5 rounded border border-arena-border bg-arena-bg p-3 text-xs text-slate-400">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-arena-emerald" />
             <p className="leading-relaxed">
-              Keys are stored strictly in browser local storage and forwarded per-request via
+              Keys stay in page memory until reload. This server receives them per request via
               <code className="mx-1 font-mono text-slate-200">x-deepseek-key</code> and
               <code className="mx-1 font-mono text-slate-200">x-gemini-key</code> headers. Leave blank to
-              use server-configured keys (rate-limited) or run <span className="text-slate-200">Instant Replay</span> with zero keys.
+              use server keys if enabled (rate-limited) or run <span className="text-slate-200">Instant Replay</span> with zero keys.
             </p>
           </div>
 

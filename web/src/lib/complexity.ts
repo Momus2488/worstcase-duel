@@ -163,76 +163,24 @@ export function fitEmpiricalExponent(points: BenchPoint[]): ComplexityFit {
   };
 }
 
-/**
- * Computes conservative physical speedup between before and after benchmark curves.
- * Compares the largest common N where `after` is OK and above the 0.05ms noise floor:
- *  - NEVER uses `SKIPPED` or `ERROR` points to fabricate speedup.
- *  - NEVER divides by a sub-noise (<0.05ms) denominator.
- *  - If `before` hit an actual `TLE` at that exact N and `after` is OK with `time_ms >= 0.05`,
- *    computes a conservative lower-bound speedup using `timeoutMs` (default 1500ms).
- *  - Otherwise falls back to the largest common N where both are OK (with `after.time_ms >= 0.05`).
- */
-export function computeSpeedup(
-  beforePoints: BenchPoint[],
-  afterPoints: BenchPoint[],
-  timeoutMs: number = DEFAULT_TIMEOUT_MS
-): number | null {
-  const safeTimeout =
-    Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_TIMEOUT_MS;
-
-  const beforeByN = new Map<number, BenchPoint>();
-  for (const point of beforePoints) {
-    if (typeof point.n === "number" && Number.isFinite(point.n) && point.n > 0) {
-      beforeByN.set(point.n, point);
-    }
+// A Worker timeout also covers generation, copying and validation. It is
+// censored data and cannot be used as a lower bound for algorithm runtime.
+export function comparableScale(before: BenchPoint[], after: BenchPoint[]) {
+  const indexed = new Map(before.map(p => [p.n, p]));
+  let best: { n: number; beforeMs: number; afterMs: number } | undefined;
+  for (const p of after) {
+    const b = indexed.get(p.n);
+    if (!b || b.status !== "OK" || p.status !== "OK" || p.n <= 0 ||
+        !Number.isFinite(p.n) || (best && p.n <= best.n) ||
+        b.time_ms === null || p.time_ms === null ||
+        !Number.isFinite(b.time_ms) || !Number.isFinite(p.time_ms) ||
+        b.time_ms <= MIN_VALID_MS || p.time_ms <= MIN_VALID_MS) continue;
+    best = { n: p.n, beforeMs: b.time_ms, afterMs: p.time_ms };
   }
+  return best;
+}
 
-  const comparableAfter = afterPoints
-    .filter(
-      (p): p is BenchPoint & { time_ms: number } =>
-        p.status === "OK" &&
-        typeof p.time_ms === "number" &&
-        Number.isFinite(p.time_ms) &&
-        p.time_ms >= MIN_VALID_MS &&
-        beforeByN.has(p.n)
-    )
-    .sort((a, b) => b.n - a.n);
-
-  for (const after of comparableAfter) {
-    const before = beforeByN.get(after.n);
-    if (!before) continue;
-
-    // Never fabricate speedup from unmeasured SKIPPED or ERROR points
-    if (before.status === "SKIPPED" || before.status === "ERROR") {
-      continue;
-    }
-
-    if (before.status === "TLE") {
-      const beforeLowerBound = Math.max(
-        typeof before.time_ms === "number" && Number.isFinite(before.time_ms)
-          ? before.time_ms
-          : 0,
-        safeTimeout
-      );
-      const ratio = beforeLowerBound / after.time_ms;
-      if (Number.isFinite(ratio) && ratio > 0) {
-        return roundTo(ratio, 2);
-      }
-      continue;
-    }
-
-    if (
-      before.status === "OK" &&
-      typeof before.time_ms === "number" &&
-      Number.isFinite(before.time_ms) &&
-      before.time_ms >= 0
-    ) {
-      const ratio = before.time_ms / after.time_ms;
-      if (Number.isFinite(ratio) && ratio >= 0) {
-        return roundTo(ratio, 2);
-      }
-    }
-  }
-
-  return null;
+export function computeSpeedup(before: BenchPoint[], after: BenchPoint[]): number | null {
+  const pair = comparableScale(before, after);
+  return pair ? pair.beforeMs / pair.afterMs : null;
 }

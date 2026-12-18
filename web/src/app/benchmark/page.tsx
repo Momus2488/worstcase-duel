@@ -39,7 +39,7 @@ function toChartPct(rate: number | null | undefined): number | null {
 
 function formatSpeedup(val: number | null | undefined): string {
   if (val === null || val === undefined) return "—";
-  return val >= 100 ? `${val.toFixed(0)}×` : `${val.toFixed(1)}×`;
+  return `${val.toFixed(2)}×`;
 }
 
 function formatAlpha(val: number | null | undefined): string {
@@ -63,6 +63,15 @@ interface MethodCardConfig {
   data: BenchmarkMethodAggregate;
 }
 
+const common = benchmarkData.problems.filter(p =>
+  Object.values(p.methods).every(m => m.speedup != null));
+function pairedMedian(key: MethodCardConfig["key"]) {
+  const values = common.map(p => p.methods[key].speedup!).sort((a, b) => a - b);
+  const middle = Math.floor(values.length / 2);
+  if (!values.length) return null;
+  return values.length % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
+}
+
 export default function BenchmarkPage() {
   const [chartMetric, setChartMetric] = useState<"rates" | "complexity">("rates");
 
@@ -79,7 +88,7 @@ export default function BenchmarkPage() {
       {
         key: "baseline_random_fuzz",
         title: "Random Fuzz",
-        subtitle: "Uniform random inputs only (misses adversarial worst cases)",
+        subtitle: "Random profiling before shared adversarial evaluation",
         accentText: "text-arena-amber",
         accentBorder: "border-arena-amber/30",
         data: benchmarkData.aggregate.methods.baseline_random_fuzz,
@@ -200,7 +209,7 @@ export default function BenchmarkPage() {
               Empirical comparison of <span className="text-slate-200">Baseline Static</span> vs{" "}
               <span className="text-arena-amber">Random Fuzz</span> vs{" "}
               <span className="text-arena-blue">WorstCaseDuel</span> on real worst-case algorithmic
-              traps under deterministic wall-clock &amp; differential equivalence verification.
+              traps. Single-run wall-clock measurements with unequal model budgets. Medians omit failed and unmeasured tasks.
             </p>
           </div>
 
@@ -217,6 +226,12 @@ export default function BenchmarkPage() {
           </div>
         </div>
 
+        {!benchmarkData.is_dry_run && (
+          <p className="text-xs text-slate-400">
+            Historical run. Parser failures account for six missing method results. One original timed out.
+            The second log workload grew quadratically in characters. New checks apply to future runs only.
+          </p>
+        )}
         {/* Dry-Run Notice Banner */}
         {benchmarkData.is_dry_run && (
           <div
@@ -275,7 +290,7 @@ export default function BenchmarkPage() {
 
                 <div className="rounded border border-arena-border bg-arena-bg p-2.5">
                   <div className="text-[10px] uppercase tracking-[0.04em] text-slate-500">
-                    TLE Resolution
+                    TLE Resolution · n={benchmarkData.problems.filter(p => p.original.tle_triggered).length}
                   </div>
                   <div className="mt-1 text-lg font-semibold text-arena-blue">
                     {formatPct(card.data.tle_resolution_rate, "N/A")}
@@ -284,16 +299,19 @@ export default function BenchmarkPage() {
 
                 <div className="rounded border border-arena-border bg-arena-bg p-2.5">
                   <div className="text-[10px] uppercase tracking-[0.04em] text-slate-500">
-                    Median Speedup
+                    Median Speedup · n={benchmarkData.problems.filter(p => p.methods[card.key].speedup != null).length}
                   </div>
                   <div className="mt-1 text-lg font-semibold text-slate-100">
                     {formatSpeedup(card.data.median_speedup)}
+                    <div className="text-xs font-normal text-slate-400">
+                      Same {common.length} tasks · {formatSpeedup(pairedMedian(card.key))}
+                    </div>
                   </div>
                 </div>
 
                 <div className="rounded border border-arena-border bg-arena-bg p-2.5">
                   <div className="text-[10px] uppercase tracking-[0.04em] text-slate-500">
-                    Mean <span className="normal-case">α</span> (Before→After)
+                    Mean <span className="normal-case">α</span> · post n={benchmarkData.problems.filter(p => p.methods[card.key].equivalence_passed && p.methods[card.key].alpha != null).length}
                   </div>
                   <div className="mt-1 text-sm font-semibold text-slate-200">
                     <span className="text-arena-red">{formatAlpha(card.data.mean_alpha_before)}</span>

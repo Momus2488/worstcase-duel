@@ -1,7 +1,7 @@
 import type { EquivalenceReport } from "@/lib/types";
 
-export const RANDOM_EQUIV_SCALES = [6, 6, 6, 12, 12, 12, 20, 20] as const;
-export const RED_SCALED_EQUIV_SCALES = [10, 20, 35] as const;
+export const RANDOM_EQUIV_SCALES = [6, 7, 9, 12, 13, 17, 20, 127] as const;
+export const RED_SCALED_EQUIV_SCALES = [10, 35, 131] as const;
 export const DEFAULT_FLOAT_TOLERANCE = 1e-6;
 
 export type SandboxWorkerRequest =
@@ -40,6 +40,8 @@ export type SandboxWorkerResponse =
       ok: boolean;
       time_ms: number | null;
       inputSummary?: string;
+      inputHash?: string;
+      outputHash?: string;
       error?: string;
     }
   | {
@@ -140,7 +142,10 @@ export function deepClone<T>(value: T, seen: WeakMap<object, unknown> = new Weak
   const clone = proto === null ? Object.create(null) : {};
   seen.set(value as object, clone);
   for (const key of Object.keys(value as Record<string, unknown>)) {
-    clone[key] = deepClone((value as Record<string, unknown>)[key], seen);
+    Object.defineProperty(clone, key, {
+      value: deepClone((value as Record<string, unknown>)[key], seen),
+      enumerable: true, writable: true, configurable: true,
+    });
   }
   return clone as T;
 }
@@ -171,13 +176,13 @@ export function deepEqual(
     if (!Number.isFinite(a) || !Number.isFinite(b)) {
       return false;
     }
-    if (Number.isInteger(a) && Number.isInteger(b)) {
-      return a === b;
+    if (Number.isInteger(a) || Number.isInteger(b)) {
+      return Number.isSafeInteger(a) && Number.isSafeInteger(b) && a === b;
     }
     return Math.abs(a - b) <= floatTolerance;
   }
 
-  if (a === b) {
+  if (a === b && (a === null || typeof a !== "object")) {
     return true;
   }
 
@@ -195,6 +200,14 @@ export function deepEqual(
     visited.set(a, bSet);
   }
   bSet.add(b);
+  try {
+    return compareContainers(a, b, floatTolerance, visited);
+  } finally {
+    bSet.delete(b);
+  }
+}
+
+function compareContainers(a: object, b: object, floatTolerance: number, visited: WeakMap<object, WeakSet<object>>): boolean {
 
   if (a instanceof Date && b instanceof Date) {
     return a.getTime() === b.getTime();
@@ -531,7 +544,7 @@ export function runJsDifferentialEquivalence(
       optError = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
     }
 
-    if (origError || optError) {
+    if (origError !== undefined || optError !== undefined) {
       return {
         passed: false,
         totalCases,
@@ -546,7 +559,8 @@ export function runJsDifferentialEquivalence(
       };
     }
 
-    if (!deepEqual(expected, actual, floatTolerance)) {
+    const sameOutput = deepEqual(expected, actual, floatTolerance);
+    if (!sameOutput || !deepEqual(argsForOriginal, argsForOptimized, floatTolerance)) {
       return {
         passed: false,
         totalCases,
@@ -556,6 +570,7 @@ export function runJsDifferentialEquivalence(
           inputSummary: inputSnapshot,
           expectedSummary: summarizeValue(expected),
           actualSummary: summarizeValue(actual),
+          ...(sameOutput ? { error: "Post-call arguments differ." } : {}),
         },
       };
     }

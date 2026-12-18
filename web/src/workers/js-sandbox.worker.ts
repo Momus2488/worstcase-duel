@@ -16,6 +16,8 @@ import {
   type SandboxWorkerResponse,
 } from "@/lib/sandbox-logic";
 
+import { fingerprint } from "../lib/fingerprint";
+
 const workerSelf = globalThis as unknown as DedicatedWorkerGlobalScope;
 
 const SHADOWED_GLOBALS = [
@@ -149,9 +151,9 @@ function compileGeneratorFunction(code: string, seed?: number): (n: number) => u
   );
 }
 
-function handleBenchmark(
+async function handleBenchmark(
   msg: Extract<SandboxWorkerRequest, { type: "benchmark" }>
-): SandboxWorkerResponse {
+): Promise<SandboxWorkerResponse> {
   try {
     const { fn, arity } = compileTargetFunction(msg.code, msg.fnName);
     const genFn = compileGeneratorFunction(msg.generatorCode, msg.seed);
@@ -163,7 +165,7 @@ function handleBenchmark(
     // Clone before timing so mutation never leaks across warm/repeat runs
     const firstArgs = deepClone(baseArgs);
     const t0 = performance.now();
-    fn(...firstArgs);
+    const output = fn(...firstArgs);
     const firstElapsed = Math.max(0, performance.now() - t0);
 
     let measuredMs = firstElapsed;
@@ -186,6 +188,8 @@ function handleBenchmark(
       ok: true,
       time_ms: Number(measuredMs.toFixed(4)),
       inputSummary,
+      inputHash: await fingerprint(baseArgs),
+      outputHash: await fingerprint([output, firstArgs]),
     };
   } catch (err) {
     return {
@@ -231,7 +235,7 @@ function handleEquivalence(
       args,
     }));
 
-    // Layer 2: 8 random small inputs (n in [6, 12, 20])
+    // Layer 2: 8 random small inputs (distinct sizes through 127)
     const randomGen = compileGeneratorFunction(msg.randomGenCode);
     for (const n of RANDOM_EQUIV_SCALES) {
       try {
@@ -264,7 +268,7 @@ function handleEquivalence(
       }
     }
 
-    // Layer 3: 3 scaled-down red inputs (n in [10, 20, 35])
+    // Layer 3: 3 scaled-down red inputs (n in [10, 35, 131])
     const redGen = compileGeneratorFunction(msg.redGenCode);
     for (const n of RED_SCALED_EQUIV_SCALES) {
       try {
@@ -324,7 +328,7 @@ function handleEquivalence(
   }
 }
 
-workerSelf.addEventListener("message", (event: MessageEvent<SandboxWorkerRequest>) => {
+workerSelf.addEventListener("message", async (event: MessageEvent<SandboxWorkerRequest>) => {
   const msg = event.data;
   if (!msg || typeof msg !== "object" || typeof msg.id !== "string") {
     return;
@@ -337,7 +341,7 @@ workerSelf.addEventListener("message", (event: MessageEvent<SandboxWorkerRequest
   }
 
   if (msg.type === "benchmark") {
-    workerSelf.postMessage(handleBenchmark(msg));
+    workerSelf.postMessage(await handleBenchmark(msg));
     return;
   }
 

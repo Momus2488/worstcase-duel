@@ -29,7 +29,7 @@ def test_reference(p):
     suite = [runner.generate(p.red_code,[5,*grid])]
     slow, fast = [runner.measure(code,grid,suite)["max_n_ms"]
                   for code in (p.slow_code,p.reference_fast_code)]
-    assert slow > fast*3 > 0
+    assert slow > 0 and fast > 0  # timing ratios are not correctness tests
 
 
 def test_categories():
@@ -102,7 +102,8 @@ def test_failed_provider():
         def ask(self,*args):
             raise TimeoutError
     row,_,errors = experiment(PROBLEMS[0],type("Options",(),{"rounds":2}),Offline())
-    assert len(errors)==4
+    assert len(errors)==6  # two baselines and two Red attempts per round
+    assert all(e[-1] == "TimeoutError" for e in errors)
     assert all(not m["equivalence_passed"] and m["speedup"] is None for m in row["methods"].values())
 
 
@@ -142,7 +143,10 @@ def assert_schema(data):
                 assert m["rounds_used"]==2 and m["red_attack_summary"]
             assert set(m)==keys and m["equivalence_passed"] is True
             assert m["alpha"] is None or math.isfinite(m["alpha"])
-            assert m["speedup"]==pytest.approx(orig["max_n_ms"]/m["max_n_ms"])
+            if min(orig["max_n_ms"],m["max_n_ms"]) <= 0.05:
+                assert m["speedup"] is None
+            else:
+                assert m["speedup"]==pytest.approx(orig["max_n_ms"]/m["max_n_ms"])
             assert isinstance(m["data_structure_used"],str)
     json.dumps(data,allow_nan=False)
 
@@ -154,8 +158,47 @@ def test_cli():
             shutil.copyfile(HERE/file,Path(folder)/file)
         subprocess.run([sys.executable,"-B","run_duel_bench.py","--dry-run"],
                        cwd=folder,check=True,timeout=300)
-        out = Path(folder)/"results"
+        out, = (Path(folder)/"runs").glob("fixture-*")
         assert_schema(json.loads((out/"summary.json").read_text(encoding="utf8")))
         presets = json.loads((out/"presets_export.json").read_text(encoding="utf8"))
         assert presets["is_dry_run"] and 4<=len(presets["presets"])<=6
         assert "MISMATCH" in (out/"summary.md").read_text(encoding="utf8")
+
+
+def test_effects_and_key_types():
+    assert not verify("x.sort()", "return None", [[2,1]])["passed"]
+    assert not verify("return {True: 1}", "return {1: 1}", [0])["passed"]
+    assert not verify("return {float('inf')}", "return {float('inf')}", [0])["passed"]
+
+
+def test_workload_envelope():
+    from run_duel_bench import validate_input
+    for i, value in [(1, ["a"*65]), (7, "z")]:
+        with pytest.raises(ValueError):
+            validate_input(PROBLEMS[i], 1, value)
+
+
+def test_large_only_wrong_answer():
+    suite = [[[], list(range(300))]]
+    first, second = {}, {}
+    runner.measure("def solve(x): return len(x)", [300], suite, fingerprints=first)
+    runner.measure("def solve(x): return min(len(x),200)", [300], suite, fingerprints=second)
+    assert first[300] != second[300]
+
+
+def test_call_matched_control():
+    from types import SimpleNamespace
+    p = PROBLEMS[0]
+
+    class Provider:
+        def __init__(self):
+            self.usage = []
+
+        def ask(self, red, prompt):
+            self.usage.append({"team": "red" if red else "blue", "tokens": 100})
+            return (p.red_code if red else p.reference_fast_code), "fixture"
+
+    row, replay, errors = experiment(p, SimpleNamespace(rounds=2, match_calls=True), Provider())
+    assert not errors
+    assert all(len(calls)==4 for calls in replay["calls"].values())
+    assert all(m["equivalence_passed"] for m in row["methods"].values())

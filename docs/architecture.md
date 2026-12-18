@@ -60,7 +60,7 @@ Security boundary note: a timeout stops a stalled worker thread, but browser wor
 
 Algorithmic code often mutates inputs in place (sorting an array, popping elements from a list, or modifying a dictionary). If the original function mutates an argument before the candidate patch runs, output comparison produces false passes or false failures.
 
-Before invoking either implementation on any test case, the sandbox copies the argument payload twice (`deepClone` in `web/src/lib/sandbox-logic.ts` for JS; `copy.deepcopy` in Python). For timing comparisons, paired runs reuse the same generated input per scale `N` (with independent deep copies for the original and candidate functions) so randomized generators do not test the two versions on different inputs.
+Before invoking either implementation on any test case, the sandbox copies the argument payload twice (`deepClone` in `web/src/lib/sandbox-logic.ts` for JS; `copy.deepcopy` in Python). For timing comparisons the browser regenerates each input with a paired seed. Completed pairs must match SHA-256 fingerprints of the structured inputs, outputs and post-call arguments. Full-size comparisons are exact. This can reject numerically close results. Worker state is reused across sizes within a curve.
 
 ## Three-layer differential equivalence check
 
@@ -69,8 +69,8 @@ Before timing a Blue Team patch across the full `scaleGrid`, the checker runs `v
 | Layer | Source | Browser test count and scale | Offline Python test count and scale |
 | :--- | :--- | :--- | :--- |
 | `edge` | `edgeCasesJson` (array of argument arrays) | All preset edge cases | All preset `edge_cases` |
-| `random` | `randomGenCode` (`generate_random(n)` / `generateRandom(n)`) | 8 small random inputs (`n` in `[6, 12, 20]`) | 10 small random inputs (`n` in `[5, 15, 30]`) |
-| `red_scaled` | Red Team `generatorCode` (`generate_worst_case(n)` / `generateWorstCase(n)`) | 3 scaled-down inputs per generator (`n` in `[10, 20, 35]`) | 3 scaled-down inputs per generator (`n` in `[10, 25, 50]`) |
+| `random` | `randomGenCode` (`generate_random(n)` / `generateRandom(n)`) | 8 small random inputs (`n` in `[6, 7, 9, 12, 13, 17, 20, 127]`) | 10 small random inputs (`n` in `[5, 15, 30]`) |
+| `red_scaled` | Red Team `generatorCode` (`generate_worst_case(n)` / `generateWorstCase(n)`) | 3 scaled-down inputs per generator (`n` in `[10, 35, 131]`) | 3 scaled-down inputs per generator (`n` in `[10, 25, 50]`) |
 
 Because browser and offline layers use different sample counts and sizes, pass rates from browser sessions and offline runs are not directly interchangeable.
 
@@ -103,8 +103,8 @@ $$\hat{\alpha} = \frac{\sum_{i=1}^{k} (x_i - \bar{x})(y_i - \bar{y})}{\sum_{i=1}
 ### Classification, speedup bounds, and verdict gating
 
 - If all `OK` points fall below the `0.05ms` noise floor, `fitEmpiricalExponent` labels `estimatedClass` as `Below noise floor (<0.05ms)` instead of reporting `O(1) / O(log n)`.
-- `computeSpeedup(beforePoints, afterPoints)` never uses `SKIPPED` points and never divides by a sub-`0.05ms` denominator. If the denominator at the largest common scale is below `0.05ms` (or no valid pair exists), it returns `null`. If `before` hit an actual `TLE` at a scale `n` where `after` is `OK` with `time_ms >= 0.05`, speedup is reported as a conservative lower bound using the timeout budget.
-- Round verdicts (`web/src/lib/duel-runner.ts`) never mark a round `blue_won` if any point in `afterPoints` has `status === "ERROR"` or `"TLE"`, or if `afterPoints` failed to produce an `OK` measurement at the first scale where `beforePoints` hit an actual `TLE`. Failing or regressed patches are never carried forward as `currentCode` into the next round.
+- `computeSpeedup` uses the largest common completed size where both measurements exceed 0.05 ms. Worker timeouts cover setup and validation and cannot serve as algorithm timings. A slope-only improvement requires at least three valid points per curve and R² ≥ 0.9.
+- Round verdicts (`web/src/lib/verdict.ts`) never mark a round `blue_won` if any point in `afterPoints` has `status === "ERROR"` or `"TLE"`, or if `afterPoints` failed to produce an `OK` measurement at the first scale where `beforePoints` hit an actual `TLE`. Failing or regressed patches are never carried forward as `currentCode` into the next round.
 
 ## Heterogeneous Red-Blue protocol and API guardrails
 
@@ -142,8 +142,11 @@ Each live duel runs 1 to 2 rounds. In Round 2, the Red Team inspects the accepte
 
 - Body size cap before parsing: both `POST /api/red-team` and `POST /api/blue-team` read the raw request stream with a hard `64 KB` limit and return HTTP `413` before calling `JSON.parse`, without trusting `Content-Length` alone.
 - Request and response validation: request payloads are validated with Zod (`web/src/lib/prompts.ts`, `12,000`-character code cap). Upstream DeepSeek and Gemini outer JSON envelopes are validated with Zod before reading content fields (`extractGeminiText` ignores `part.thought === true` parts so reasoning traces never pollute JSON extraction), descriptive prose fields are safely clamped via `clampedText` so verbose explanations do not trigger 502 errors, and upstream failures return fixed `502` error messages instead of leaking raw provider bodies.
-- Credential and shared-quota controls: `/api/red-team` reads `x-deepseek-key` or `DEEPSEEK_API_KEY`; `/api/blue-team` reads `x-gemini-key` or `GEMINI_API_KEY` and sends Gemini credentials via the `x-goog-api-key` header (never in query URLs). When using shared server keys (no BYOK header), both routes pin the server-configured default model (`deepseek-chat` and `gemini-3.5-flash`), enforce output-token caps (`2500` on Red, `4096` on Blue with `thinkingConfig: { thinkingBudget: 512 }` for thinking-capable Gemini models so JSON responses are not truncated by thinking tokens), and apply an in-memory per-IP sliding-window rate limiter (`web/src/lib/rate-limit.ts`, default `20` req/hr). Multi-instance deployments require replacing the in-memory limiter with a shared atomic counter behind a trusted proxy.
+- The Render blueprint disables shared keys. BYOK stays in page memory and is sent through the server to the matching provider. Both routes share a 600-request hourly ingress cap per process. Shared requests additionally have a 60-request hourly ceiling and a configurable per-identity limit of 20 by default. All callers share one identity unless an operator explicitly configures `TRUSTED_CLIENT_IP_HEADER` behind an ingress that overwrites that header. Counters reset on restart. Multiple replicas require external enforcement.
+- Shared models are pinned. Output limits are 2500 tokens for Red and 4096 for Blue. Gemini thinking budget is 512 for configured compatible models. Invalid or truncated output can still fail validation.
 
-## Offline ablation contract
+## Offline evaluation
 
-`benchmarks/run_duel_bench.py` runs three workflows on the 12-problem `WorstCaseBench-12` Python suite (6 categories, 2 tasks per category): `baseline_static`, `baseline_random_fuzz`, and `worstcase_duel`. In the final evaluation step, all three outputs are timed on the same generated worst-case inputs per task and exported to `benchmarks/results/summary.json` conforming to `contracts/benchmark-schema.json` (v1.0.0). When a benchmark run triggers zero baseline TLEs, `tle_resolution_rate` is `null` and renders as `N/A` on `/benchmark` instead of `0%` or `100%`.
+The original snapshot is under `benchmarks/results/`. The dashboard reads a checked-in copy. Each new run writes `benchmarks/runs/<run>/` with the summary, diagnostics, comparison and selected replay data. The comparison file includes all method curves, the method order, model attempts and common-cohort medians. The runner checks extra reference cases at 127 and 257, then compares return values and side effects on completed scales. Offline timings use the mean across attacks at the largest size. An original timeout leaves the ratio unavailable.
+
+Use a disposable environment for live experiments. The Python subprocess inherits a minimal environment. On Linux its address space is limited to at most 512 MiB. There is no equivalent browser memory guarantee.

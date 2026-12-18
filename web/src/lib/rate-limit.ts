@@ -1,8 +1,9 @@
+import { isIP } from "node:net";
 /**
  * 内存滑动窗口限流器（按客户端 IP 维度）
  *
  * 默认每小时 20 次请求，可通过环境变量 RATE_LIMIT_MAX_PER_HOUR 覆盖。
- * 当调用方在请求头中提供自有 API Key（BYOK）时，直接放行不计入限流额度。
+ * BYOK 受进程入口总量限制，不消耗共享密钥额度。
  */
 
 export interface RateLimitResult {
@@ -140,28 +141,12 @@ export function getConfiguredRateLimit(): number {
  * 从 Next.js / Fetch Request 提取客户端 IP（优先反代头）。
  */
 export function extractClientIp(headers: Headers): string {
-  const forwardedFor = headers.get("x-forwarded-for");
-  if (forwardedFor) {
-    const first = forwardedFor.split(",")[0]?.trim();
-    if (first) {
-      return first;
-    }
-  }
-
-  const realIp = headers.get("x-real-ip")?.trim();
-  if (realIp) {
-    return realIp;
-  }
-
-  const cfIp = headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) {
-    return cfIp;
-  }
-
-  return "127.0.0.1";
+  // Opt in only behind an ingress that overwrites the configured header.
+  const name = process.env.TRUSTED_CLIENT_IP_HEADER?.trim();
+  const ip = name && headers.get(name)?.trim();
+  return ip && isIP(ip) ? ip : "unverified";
 }
 
-// 使用 globalThis 保存进程级单例，避免 Next.js 热重载重置限流状态
 const globalForRateLimit = globalThis as unknown as {
   __worstcaseDuelRateLimiter?: SlidingWindowRateLimiter;
 };
@@ -176,11 +161,19 @@ export function checkRequestRateLimit(
   headers: Headers,
   options: { hasCustomKey: boolean; scope?: string; now?: number }
 ): RateLimitResult {
+  // One ceiling across both routes, including requests with invalid BYOK.
+  const check = (key: string, maxRequests: number) =>
+    sharedRateLimiter.check(key, { maxRequests, now: options.now });
+  const ingress = check("global:ingress", 600);
+  if (!ingress.allowed || options.hasCustomKey) return ingress;
+  const global = check("global:shared", 60);
+  if (!global.allowed) return global;
   const ip = extractClientIp(headers);
-  const bucketKey = options.scope ? `${options.scope}:${ip}` : ip;
-  return sharedRateLimiter.check(bucketKey, {
-    maxRequests: getConfiguredRateLimit(),
-    hasCustomKey: options.hasCustomKey,
-    now: options.now,
-  });
+  return check("shared:" + ip, getConfiguredRateLimit());
+}
+
+// Production must opt in, including deployments that do not use render.yaml.
+export function sharedKeysEnabled(): boolean {
+  const setting = process.env.SHARED_DEMO_KEYS;
+  return setting === "enabled" || (!setting && process.env.NODE_ENV !== "production");
 }

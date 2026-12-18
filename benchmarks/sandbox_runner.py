@@ -8,7 +8,12 @@ import subprocess
 import sys
 
 _WORKER = r'''
-import ast, builtins, copy, json, math, random, sys, time
+import ast, builtins, copy, json, math, random, sys, time, hashlib
+if sys.platform == "linux":
+    import resource
+    soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+    cap = min(v for v in (soft,hard,512 << 20) if v != resource.RLIM_INFINITY)
+    resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
 request = json.load(sys.stdin.buffer)
 random.seed(1783)
 allowed = set("random math collections heapq bisect itertools functools operator string typing statistics array re".split())
@@ -32,6 +37,20 @@ def load(src, name):
     exec(compile(tree,"solution","exec"),namespace)
     return namespace[name]
 
+def canonical(x):
+    if type(x) in (str, int, float, bool, type(None)):
+        if type(x) is float and not math.isfinite(x):
+            raise ValueError("non-finite result")
+        return (type(x).__name__, x)
+    if type(x) is dict:
+        return ("dict", sorted((canonical(k), canonical(v)) for k,v in x.items()))
+    if type(x) in (list, tuple, set, frozenset):
+        items = [canonical(i) for i in x]
+        if isinstance(x, (set, frozenset)):
+            items.sort()
+        return (type(x).__name__, items)
+    raise TypeError("unsupported result")
+
 def same(a,b):
     if type(a) is not type(b):
         return False
@@ -40,8 +59,8 @@ def same(a,b):
     if isinstance(a,(tuple,list)):
         return len(a)==len(b) and all(same(i,j) for i,j in zip(a,b))
     if isinstance(a,dict):
-        return a.keys()==b.keys() and all(same(a[k],b[k]) for k in a)
-    return a==b
+        return {canonical(k) for k in a}=={canonical(k) for k in b} and all(same(a[k],b[k]) for k in a)
+    return canonical(a)==canonical(b)
 
 def emit(**kw):
     print(json.dumps(kw,allow_nan=False),flush=True)
@@ -71,20 +90,22 @@ def main():
     if op=="time":
         fn(copy.deepcopy(request["warm"]))
         times = []
+        digest = hashlib.sha256()
         for x in request["batch"]:
             arg = copy.deepcopy(x)
             start = time.perf_counter()
-            fn(arg)
+            output = fn(arg)
             times.append((time.perf_counter()-start)*1000)
-        emit(status="OK",time_ms=sum(times)/len(times))
+            digest.update(json.dumps(canonical((output,arg)),allow_nan=False).encode())
+        emit(status="OK",time_ms=sum(times)/len(times),fingerprint=digest.hexdigest())
         return
     other = load(request["candidate"],request["fn"])
     for i,(layer,x) in enumerate(cases()):
         case = dict(layer=layer,index=i,input=x)
         emit(status="CHECK",case=case)
-        expected = fn(copy.deepcopy(x))
-        actual = other(copy.deepcopy(x))
-        if not same(expected,actual):
+        left, right = copy.deepcopy(x), copy.deepcopy(x)
+        expected, actual = fn(left), other(right)
+        if not same(expected,actual) or not same(left,right):
             case.update(expected=repr(expected),actual=repr(actual))
             emit(status="MISMATCH",case=case)
             return
@@ -162,12 +183,14 @@ def fit_empirical_exponent(points):
     return dict(alpha=alpha, r2=r2, estimated_class="TLE" if tle else label)
 
 
-def measure(code, grid, suites, timeout_sec=2.0, fn="solve"):
+def measure(code, grid, suites, timeout_sec=2.0, fn="solve", fingerprints=None):
     """Each suite contains one warmup followed by one value per scale."""
     points = []
     for i, n in enumerate(grid, 1):
         result = _child(timeout_sec, op="time", code=code, fn=fn,
                         warm=suites[0][0], batch=[s[i] for s in suites])
+        if fingerprints is not None and result["status"] == "OK":
+            fingerprints[n] = result["fingerprint"]
         points.append(dict(n=n, status=result["status"], time_ms=result.get("time_ms")))
         if result["status"] != "OK":
             break

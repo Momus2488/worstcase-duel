@@ -43,7 +43,7 @@ def generate_random(n):
           round: 1,
           vulnerabilityType: "Quadratic List Membership & Head Pop in Sliding Window",
           hypothesis:
-            "Every iteration performs `x in window` (O(|window|)) and `window.pop(0)` (O(|window|)). Feeding strictly distinct integers forces the window to grow monotonically to length n, causing n*(n-1)/2 linear scans.",
+            "Every iteration scans the window for membership. Only duplicates cause head removal. Feeding strictly distinct integers forces the window to grow monotonically to length n, causing n*(n-1)/2 linear scans.",
           predictedComplexity: "O(n^2)",
           generatorCode: `def generate_worst_case(n):
     # All unique values force window size to grow to n, triggering O(n) scan per element
@@ -482,7 +482,7 @@ def generate_random(n):
           maxOkN: 3200,
           maxOkMs: 25.35,
         },
-        speedup: 59.17,
+        speedup: 44.25,
         status: "blue_won",
       },
     ],
@@ -606,7 +606,7 @@ def running_kth_largest(scores, k):
           maxOkN: 4000,
           maxOkMs: 2.52,
         },
-        speedup: 595.24,
+        speedup: 277.58,
         status: "blue_won",
       },
     ],

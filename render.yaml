@@ -17,7 +17,5 @@ services:
         value: gemini-3.5-flash
       - key: RATE_LIMIT_MAX_PER_HOUR
         value: "20"
-      - key: DEEPSEEK_API_KEY
-        sync: false
-      - key: GEMINI_API_KEY
-        sync: false
+      - key: SHARED_DEMO_KEYS
+        value: "disabled"

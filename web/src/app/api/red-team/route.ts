@@ -7,7 +7,7 @@ import {
   RedTeamRequestSchema,
   SHARED_MAX_OUTPUT_TOKENS,
 } from "@/lib/prompts";
-import { checkRequestRateLimit } from "@/lib/rate-limit";
+import { checkRequestRateLimit, sharedKeysEnabled } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!rate.allowed) {
     return NextResponse.json(
       {
-        error: `Rate limit exceeded (${rate.limit} requests/hour on shared server key). Add your own API key in Settings to bypass limits or retry in ${rate.retryAfterSeconds}s.`,
+        error: `Rate limit exceeded (${rate.limit} requests/hour). Retry in ${rate.retryAfterSeconds}s.`,
       },
       {
         status: 429,
@@ -62,6 +62,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const reqData = validated.data;
   // Never fall back to the shared server key if the caller supplied a BYOK header
+  if (!hasCustomKey && !sharedKeysEnabled()) {
+    return NextResponse.json({ error: "This demo requires your own API keys. Use Instant Replay for a free preview." }, { status: 403 });
+  }
   const apiKey = hasCustomKey
     ? customKey
     : process.env.DEEPSEEK_API_KEY?.trim() || "";
@@ -76,7 +79,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   const baseUrl = (
-    process.env.DEEPSEEK_BASE_URL?.trim() || DEFAULT_DEEPSEEK_BASE_URL
+    hasCustomKey ? DEFAULT_DEEPSEEK_BASE_URL : process.env.DEEPSEEK_BASE_URL?.trim() || DEFAULT_DEEPSEEK_BASE_URL
   ).replace(/\/+$/, "");
   const serverDefaultModel =
     process.env.DEEPSEEK_RED_MODEL?.trim() || DEFAULT_RED_MODEL;
@@ -110,12 +113,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     upstreamRes = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
+      redirect: "error",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]),
     });
   } catch {
     return NextResponse.json(
@@ -182,6 +186,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       fallbackScaleGrid: reqData.scaleGrid,
       language: reqData.language,
     });
+    if (JSON.stringify(attack).includes(apiKey)) throw Error("Credential in response");
     return NextResponse.json(attack, {
       status: 200,
       headers: {
@@ -189,11 +194,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         "X-RateLimit-Remaining": String(rate.remaining),
       },
     });
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Output schema validation failed";
+  } catch {
     return NextResponse.json(
-      { error: `Red Team output failed contract validation: ${message}` },
+      { error: "Model output failed contract validation. Retry or use Instant Replay." },
       { status: 502 }
     );
   }

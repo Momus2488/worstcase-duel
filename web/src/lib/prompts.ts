@@ -475,7 +475,7 @@ export function parseRedTeamAttack(
 
   const normalizedScaleGrid =
     parsed.scaleGrid && parsed.scaleGrid.length >= 2
-      ? [...parsed.scaleGrid].sort((a, b) => a - b)
+      ? [...new Set(parsed.scaleGrid)].sort((a, b) => a - b)
       : [...ctx.fallbackScaleGrid].sort((a, b) => a - b);
 
   return {
@@ -538,7 +538,7 @@ export function buildRedTeamPrompts(req: RedTeamRequest): {
     `1. Write valid, self-contained runnable ${req.language} code defining \`${genSig}\`.`,
     `2. ${returnContract}`,
     `3. ${runtimeRules}`,
-    "4. Keep the generator itself fast (ideally O(n)) so measured latency reflects the target function's algorithmic bottleneck, not input construction.",
+    "4. Keep total input bytes and generation work linear in n. Bound string widths and graph degree. Avoid random globals and I/O.",
     "5. Output ONLY a single valid JSON object with NO markdown fences and NO extra prose outside the JSON.",
     "",
     "Required JSON schema:",
@@ -592,7 +592,7 @@ export function buildBlueTeamPrompts(req: BlueTeamRequest): {
     "Your goal is to rewrite the function using the optimal data structure and algorithm so that it defeats the worst-case attack while remaining 100% semantically equivalent to the original function on ALL valid inputs (edge cases, random inputs, and adversarial inputs).",
     "",
     "Strict requirements:",
-    `1. Preserve the EXACT function name \`${req.fnName}\`, parameter arity/order, return value structure, and edge-case semantics (empty inputs, duplicates, negative numbers, ties, bounds).`,
+    `1. Preserve post-call argument mutations and the EXACT function name \`${req.fnName}\`, parameter arity/order, return value structure, and edge-case semantics (empty inputs, duplicates, negative numbers, ties, bounds).`,
     "2. Do NOT mutate input arguments in place in ways that diverge from the original function.",
     `3. ${runtimeRules}`,
     "4. Name the concrete data structure / algorithmic swap explicitly (e.g., 'Fenwick Tree (Binary Indexed Tree)', 'Prefix Trie', 'Min-Heap (heapq)', 'HashSet + Two Pointers', 'Head-Index Ring Queue + Set', 'Prefix Sum HashMap').",
@@ -638,7 +638,7 @@ export function buildBlueTeamPrompts(req: BlueTeamRequest): {
     req.originalCode,
     "```",
     "",
-    "Current code under optimization:",
+    "Current code under optimization (timings always refer to the original reference):",
     "```" + req.language,
     req.currentCode,
     "```",
