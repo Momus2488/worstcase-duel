@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WorstCaseDuelBenchmarkSummary",
+  "description": "Frozen data contract between Codex (benchmarks/) and Antigravity Swarm (web/ + README.md)",
+  "type": "object",
+  "required": ["schema_version", "generated_at", "is_dry_run", "models", "aggregate", "problems"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "generated_at": { "type": "string" },
+    "is_dry_run": { "type": "boolean" },
+    "models": {
+      "type": "object",
+      "required": ["red_team", "blue_team"],
+      "properties": {
+        "red_team": { "type": "string" },
+        "blue_team": { "type": "string" }
+      }
+    },
+    "aggregate": {
+      "type": "object",
+      "required": ["total_problems", "methods"],
+      "properties": {
+        "total_problems": { "type": "integer", "minimum": 1 },
+        "methods": {
+          "type": "object",
+          "required": ["baseline_static", "baseline_random_fuzz", "worstcase_duel"],
+          "properties": {
+            "baseline_static": { "$ref": "#/$defs/MethodAggregate" },
+            "baseline_random_fuzz": { "$ref": "#/$defs/MethodAggregate" },
+            "worstcase_duel": { "$ref": "#/$defs/MethodAggregate" }
+          }
+        }
+      }
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "category", "original", "methods"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "category": { "type": "string" },
+          "original": {
+            "type": "object",
+            "required": ["alpha", "r2", "max_n_ms", "tle_triggered", "points"],
+            "properties": {
+              "alpha": { "type": ["number", "null"] },
+              "r2": { "type": ["number", "null"] },
+              "max_n_ms": { "type": ["number", "null"] },
+              "tle_triggered": { "type": "boolean" },
+              "points": { "type": "array", "items": { "$ref": "#/$defs/BenchPoint" } }
+            }
+          },
+          "methods": {
+            "type": "object",
+            "required": ["baseline_static", "baseline_random_fuzz", "worstcase_duel"],
+            "properties": {
+              "baseline_static": { "$ref": "#/$defs/ProblemMethodResult" },
+              "baseline_random_fuzz": { "$ref": "#/$defs/ProblemMethodResult" },
+              "worstcase_duel": { "$ref": "#/$defs/ProblemMethodResult" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "BenchPoint": {
+      "type": "object",
+      "required": ["n", "time_ms", "status"],
+      "properties": {
+        "n": { "type": "integer" },
+        "time_ms": { "type": ["number", "null"] },
+        "status": { "type": "string", "enum": ["OK", "TLE", "ERROR"] }
+      }
+    },
+    "MethodAggregate": {
+      "type": "object",
+      "required": ["equivalence_pass_rate", "median_speedup", "mean_alpha_before", "mean_alpha_after", "tle_resolution_rate"],
+      "properties": {
+        "equivalence_pass_rate": { "type": "number" },
+        "red_hack_success_rate": { "type": ["number", "null"] },
+        "median_speedup": { "type": ["number", "null"] },
+        "mean_alpha_before": { "type": ["number", "null"] },
+        "mean_alpha_after": { "type": ["number", "null"] },
+        "tle_resolution_rate": { "type": "number" }
+      }
+    },
+    "ProblemMethodResult": {
+      "type": "object",
+      "required": ["equivalence_passed", "alpha", "max_n_ms", "speedup", "data_structure_used"],
+      "properties": {
+        "equivalence_passed": { "type": "boolean" },
+        "rounds_used": { "type": "integer" },
+        "alpha": { "type": ["number", "null"] },
+        "r2": { "type": ["number", "null"] },
+        "max_n_ms": { "type": ["number", "null"] },
+        "speedup": { "type": ["number", "null"] },
+        "data_structure_used": { "type": "string" },
+        "red_attack_summary": { "type": "string" },
+        "points": { "type": "array", "items": { "$ref": "#/$defs/BenchPoint" } }
+      }
+    }
+  }
+}

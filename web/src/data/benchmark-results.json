@@ -1,0 +1,1073 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-19T02:54:01.881033+08:00",
+  "is_dry_run": false,
+  "models": {
+    "red_team": "deepseek-chat",
+    "blue_team": "gemini-3.5-flash"
+  },
+  "aggregate": {
+    "total_problems": 12,
+    "methods": {
+      "baseline_static": {
+        "equivalence_pass_rate": 0.9166666666666666,
+        "median_speedup": 116.60214478459602,
+        "mean_alpha_before": 2.0561943529358064,
+        "mean_alpha_after": 1.160446115816174,
+        "tle_resolution_rate": 1
+      },
+      "baseline_random_fuzz": {
+        "equivalence_pass_rate": 0.75,
+        "median_speedup": 82.06734457747314,
+        "mean_alpha_before": 2.0561943529358064,
+        "mean_alpha_after": 1.227233769083803,
+        "tle_resolution_rate": 1
+      },
+      "worstcase_duel": {
+        "equivalence_pass_rate": 0.8333333333333334,
+        "median_speedup": 155.56451138244995,
+        "mean_alpha_before": 2.0561943529358064,
+        "mean_alpha_after": 1.2526090914672212,
+        "tle_resolution_rate": 1,
+        "red_hack_success_rate": 0.9166666666666666
+      }
+    }
+  },
+  "problems": [
+    {
+      "id": "p01_sliding_dup",
+      "title": "Sliding Window Duplicate Check",
+      "category": "hash_set",
+      "original": {
+        "points": [
+          {
+            "n": 250,
+            "status": "OK",
+            "time_ms": 0.11100000119768083
+          },
+          {
+            "n": 500,
+            "status": "OK",
+            "time_ms": 0.4143499827478081
+          },
+          {
+            "n": 1000,
+            "status": "OK",
+            "time_ms": 1.6124499961733818
+          },
+          {
+            "n": 2000,
+            "status": "OK",
+            "time_ms": 6.202550022862852
+          },
+          {
+            "n": 4000,
+            "status": "OK",
+            "time_ms": 26.798500010045245
+          }
+        ],
+        "alpha": 1.973483719559849,
+        "r2": 0.9996443871583246,
+        "max_n_ms": 26.798500010045245,
+        "tle_triggered": false
+      },
+      "methods": {
+        "baseline_static": {
+          "equivalence_passed": true,
+          "alpha": 0.9140856850248836,
+          "max_n_ms": 0.18090000958181918,
+          "speedup": 148.13984848311776,
+          "data_structure_used": "Optimized duplicate search within a sliding window of size k using a hash set. This reduces time complexity from O(N * K) to O(N) and uses O(K) auxiliary space."
+        },
+        "baseline_random_fuzz": {
+          "equivalence_passed": false,
+          "alpha": null,
+          "max_n_ms": null,
+          "speedup": null,
+          "data_structure_used": "unavailable"
+        },
+        "worstcase_duel": {
+          "equivalence_passed": true,
+          "alpha": 0.9873851724946542,
+          "max_n_ms": 0.11955000809393823,
+          "speedup": 224.16142363610646,
+          "data_structure_used": "Fast sliding window duplicate detection using a hash set initialized via list slicing for C-level speed, with local method references for fast sliding window updates.",
+          "rounds_used": 2,
+          "r2": 0.9999999999999999,
+          "points": [
+            {
+              "n": 250,
+              "status": "OK",
+              "time_ms": 0.00790000194683671
+            },
+            {
+              "n": 500,
+              "status": "OK",
+              "time_ms": 0.018399994587525725
+            },
+            {
+              "n": 1000,
+              "status": "OK",
+              "time_ms": 0.0261999957729131
+            },
+            {
+              "n": 2000,
+              "status": "OK",
+              "time_ms": 0.06029996438883245
+            },
+            {
+              "n": 4000,
+              "status": "OK",
+              "time_ms": 0.11955000809393823
+            }
+          ],
+          "red_attack_summary": "Produces n distinct integers spaced by 1, centered so all lie in [-n, n], matching the random generator's domain and length. Because every value is unique, solve's `any(v in window ...)` finds no duplicate at any index and must exhaust all n positions, maximizing runtime. O(n) time and space. | Generates n distinct integers n, n-1, ..., n-(n-1). Every value is integer within the original random generator's domain [-n, n], and the list length is exactly n. Because solve returns False for all-distinct inputs and has no duplicate to short-circuit on, it performs every iteration of the sliding"
+        }
+      }
+    },
+    {
+      "id": "p02_logs",
+      "title": "Stable Log Deduplication",
+      "category": "hash_set",
+      "original": {
+        "points": [
+          {
+            "n": 250,
+            "status": "OK",
+            "time_ms": 0.1486499677412212
+          },
+          {
+            "n": 500,
+            "status": "OK",
+            "time_ms": 1.0185499850194901
+          },
+          {
+            "n": 1000,
+            "status": "OK",
+            "time_ms": 7.223799970233813
+          },
+          {
+            "n": 2000,
+            "status": "OK",
+            "time_ms": 34.31305001140572
+          },
+          {
+            "n": 4000,
+            "status": "OK",
+            "time_ms": 366.56975001096725
+          }
+        ],
+        "alpha": 2.7610074425664637,
+        "r2": 0.9968446887188392,
+        "max_n_ms": 366.56975001096725,
+        "tle_triggered": false
+      },
+      "methods": {
+        "baseline_static": {
+          "equivalence_passed": true,
+          "alpha": 1.9117420719487401,
+          "max_n_ms": 1.7045499989762902,
+          "speedup": 215.05367999244365,
+          "data_structure_used": "Replaced the O(N^2) list lookup with a C-optimized O(N) insertion-ordered dictionary key extraction (`dict.fromkeys`), maintaining stable first-occurrence deduplication."
+        },
+        "baseline_random_fuzz": {
+          "equivalence_passed": true,
+          "alpha": 1.5898880647095446,
+          "max_n_ms": 1.7045499989762902,
+          "speedup": 215.05367999244365,
+          "data_structure_used": "Utilized `dict.fromkeys()` to perform stable deduplication in $O(N)$ time complexity by leveraging Python's insertion-ordered dictionary keys."
+        },
+        "worstcase_duel": {
+          "equivalence_passed": true,
+          "alpha": 1.9379027720226913,
+          "max_n_ms": 1.7102499841712415,
+          "speedup": 214.33694103414993,
+          "data_structure_used": "Optimized stable deduplication using CPython's built-in insertion-ordered `dict.fromkeys()`, which performs hash-based lookups and insertions entirely in C with $O(1)$ average time per element, preserving first-occurrence order in linear $O(N)$ time overall.",
+          "rounds_used": 2,
+          "r2": 0.9994424119424751,
+          "points": [
+            {
+              "n": 250,
+              "status": "OK",
+              "time_ms": 0.015150028048083186
+            },
+            {
+              "n": 500,
+              "status": "OK",
+              "time_ms": 0.040449987864121795
+            },
+            {
+              "n": 1000,
+              "status": "OK",
+              "time_ms": 0.11649998486973345
+            },
+            {
+              "n": 2000,
+              "status": "OK",
+              "time_ms": 0.42249998659826815
+            },
+            {
+              "n": 4000,
+              "status": "OK",
+              "time_ms": 1.7102499841712415
+            }
+          ],
+          "red_attack_summary": "Generates n distinct numeric strings so that the linear-scan deduplication in solve() must compare each new element against every previously seen element, yielding worst-case Theta(n^2) runtime while preserving the input domain (list of str) and length exactly. | Generates n distinct strings sharing a long common prefix (length ~n), maximizing per-element hashing and equality-comparison work for dict.fromkeys while preserving the exact domain (list of str) and size n in O(n) time."
+        }
+      }
+    },
+    {
+      "id": "p03_max",
+      "title": "Half-width Sliding Maximum",
+      "category": "window",
+      "original": {
+        "points": [
+          {
+            "n": 250,
+            "status": "OK",
+            "time_ms": 0.08455000352114439
+          },
+          {
+            "n": 500,
+            "status": "OK",
+            "time_ms": 0.35760001628659666
+          },
+          {
+            "n": 1000,
+            "status": "OK",
+            "time_ms": 1.2249000137671828
+          },
+          {
+            "n": 2000,
+            "status": "OK",
+            "time_ms": 5.339800001820549
+          },
+          {
+            "n": 4000,
+            "status": "OK",
+            "time_ms": 21.916199999395758
+          }
+        ],
+        "alpha": 1.9936321289090206,
+        "r2": 0.9993344186405186,
+        "max_n_ms": 21.916199999395758,
+        "tle_triggered": false
+      },
+      "methods": {
+        "baseline_static": {
+          "equivalence_passed": true,
+          "alpha": 0.9237097833078505,
+          "max_n_ms": 0.3249500005040318,
+          "speedup": 67.44483756085988,
+          "data_structure_used": "Optimized sliding window maximum computation from O(N * K) to O(N) using a double-ended queue (monotonic deque) to store indices of elements in non-increasing order of value."
+        },
+        "baseline_random_fuzz": {
+          "equivalence_passed": true,
+          "alpha": 1.0139141594946708,
+          "max_n_ms": 0.3349999897181988,
+          "speedup": 65.42149454342257,
+          "data_structure_used": "Monotonic double-ended queue (deque) maintaining element indices in decreasing order of their values to achieve optimal O(N) sliding window maximum calculation."
+        },
+        "worstcase_duel": {
+          "equivalence_passed": true,
+          "alpha": 0.9357796138121912,
+          "max_n_ms": 0.42100000428035855,
+          "speedup": 52.05748165456311,
+          "data_structure_used": "Replaced the monotonic deque with the Van Herk / Gil-Werman block decomposition sliding maximum algorithm. It partitions the array into blocks of size k, precomputes block prefix and suffix maxima in O(n) total time, and answers each sliding window query in O(1) time without overhead from dynamic de",
+          "rounds_used": 2,
+          "r2": 0.9970799524124754,
+          "points": [
+            {
+              "n": 250,
+              "status": "OK",
+              "time_ms": 0.024249980924651027
+            },
+            {
+              "n": 500,
+              "status": "OK",
+              "time_ms": 0.04865002119913697
+            },
+            {
+              "n": 1000,
+              "status": "OK",
+              "time_ms": 0.11505000293254852
+            },
+            {
+              "n": 2000,
+              "status": "OK",
+              "time_ms": 0.20710000535473228
+            },
+            {
+              "n": 4000,
+              "status": "OK",
+              "time_ms": 0.42100000428035855
+            }
+          ],
+          "red_attack_summary": "Strictly increasing input so every sliding window's maximum is at its right end, forcing max() to scan the full half-width window each iteration; O(n) generation, valid within randint(-n,n) domain. | Returns a length-n list within [-n, n]. A long strictly decreasing prefix fills the monotonic deque to its maximum size k (maximum first-while boundary work), and the final min(k, n) positions are replaced by an increasing ramp so the second while loop performs many pops near the end, maximizing tot"
+        }
+      }
+    },
+    {
+      "id": "p04_next",
+      "title": "Next Strictly Greater Value",
+      "category": "window",
+      "original": {
+        "points": [
+          {
+            "n": 250,
+            "status": "OK",
+            "time_ms": 0.15970002277754247
+          },
+          {
+            "n": 500,
+            "status": "OK",
+            "time_ms": 0.6565499934367836
+          },
+          {
+            "n": 1000,
+            "status": "OK",
+            "time_ms": 2.6587999891489744
+          },
+          {
+            "n": 2000,
+            "status": "OK",
+            "time_ms": 12.703499989584088
+          },
+          {
+            "n": 4000,
+            "status": "OK",
+            "time_ms": 48.69729999336414
+          }
+        ],
+        "alpha": 2.077884426567004,
+        "r2": 0.9995743203872621,
+        "max_n_ms": 48.69729999336414,
+        "tle_triggered": false
+      },
+      "methods": {
+        "baseline_static": {
+          "equivalence_passed": true,
+          "alpha": 1.0197438133243852,
+          "max_n_ms": 0.15449998318217695,
+          "speedup": 315.19291452571395,
+          "data_structure_used": "Used a monotonic stack to find the next strictly greater value for each element by iterating backwards through the array, reducing time complexity from O(N^2) to O(N)."
+        },
+        "baseline_random_fuzz": {
+          "equivalence_passed": true,
+          "alpha": 1.0820450262640993,
+          "max_n_ms": 0.162799988174811,
+          "speedup": 299.12348605992565,
+          "data_structure_used": "Monotonic stack storing indices of elements whose next strictly greater element has not yet been found. This reduces time complexity from O(n^2) to O(n)."
+        },
+        "worstcase_duel": {
+          "equivalence_passed": true,
+          "alpha": 0.7745831862897425,
+          "max_n_ms": 0.15995002468116581,
+          "speedup": 304.4532196255314,
+          "data_structure_used": "Optimized monotonic stack algorithm that iterates backwards over the array. Storing values directly on the stack avoids indirect array index lookups and list writes inside the inner loop, reducing constant factor overhead while maintaining O(N) time and space complexity.",
+          "rounds_used": 2,
+          "r2": 1.0,
+          "points": [
+            {
+              "n": 250,
+              "status": "OK",
+              "time_ms": 0.011800031643360853
+            },
+            {
+              "n": 500,
+              "status": "OK",
+              "time_ms": 0.025150016881525517
+            },
+            {
+              "n": 1000,
+              "status": "OK",
+              "time_ms": 0.040149985579773784
+            },
+            {
+              "n": 2000,
+              "status": "OK",
+              "time_ms": 0.09349998435936868
+            },
+            {
+              "n": 4000,
+              "status": "OK",
+              "time_ms": 0.15995002468116581
+            }
+          ],
+          "red_attack_summary": "Generates a strictly non-increasing (descending) list of length n with values in [-n, n]. For such input, solve's inner loop never breaks early: every index i scans all j>i to the end before appending None, forcing ~n(n-1)/2 comparisons, i.e., worst-case O(n^2) runtime, while construction is O(n). E | Generates a strictly increasing prefix [-n, -n+1, ..., -n+k-1] of length n-1 followed by the maximum domain value n. During solve, the monotone stack is built with zero pops for the first n-1 elements (every element is a new record high, so no earlier element is ever less than it), then the final n "
+        }
+      }
+    },
+    {
+      "id": "p05_zero",
+      "title": "Count Zero-sum Subarrays",
+      "category": "prefix",
+      "original": {
+        "points": [
+          {
+            "n": 160,
+            "status": "OK",
+            "time_ms": 0.23954999051056802
+          },
+          {
+            "n": 320,
+            "status": "OK",
+            "time_ms": 0.9927499631885439
+          },
+          {
+            "n": 640,
+            "status": "OK",
+            "time_ms": 4.556850006338209
+          },
+          {
+            "n": 1280,
+            "status": "OK",
+            "time_ms": 19.004300032975152
+          },
+          {
+            "n": 2560,
+            "status": "OK",
+            "time_ms": 72.9122000047937
+          }
+        ],
+        "alpha": 2.0758131009461405,
+        "r2": 0.9995872876731233,
+        "max_n_ms": 72.9122000047937,
+        "tle_triggered": false
+      },
+      "methods": {
+        "baseline_static": {
+          "equivalence_passed": true,
+          "alpha": 1.068621425349076,
+          "max_n_ms": 0.13455000589601696,
+          "speedup": 541.8966689688722,
+          "data_structure_used": "Optimized from O(N^2) to O(N) time using a hash map (dictionary) to track frequencies of prefix sums."
+        },
+        "baseline_random_fuzz": {
+          "equivalence_passed": false,
+          "alpha": null,
+          "max_n_ms": null,
+          "speedup": null,
+          "data_structure_used": "unavailable"
+        },
+        "worstcase_duel": {
+          "equivalence_passed": false,
+          "alpha": null,
+          "max_n_ms": null,
+          "speedup": null,
+          "data_structure_used": "unavailable",
+          "rounds_used": 2,
+          "r2": null,
+          "points": [],
+          "red_attack_summary": "All-zero array of length n: every subarray sums to zero, maximizing the number of matches in the O(n^2) nested loop while keeping generation strictly O(n) and within the [-n, n] domain. | Alternating 1/-1 array of length n (values within the [-n, n] random domain): every even-length contiguous subarray sums to zero, producing about n^2/4 true matches in the O(n^2) solve and forcing the inner accumulation to run over the maximum number of nonzero, sign-alternating additions \u2014 a differ"
+        }
+      }
+    },
+    {
+      "id": "p06_bit",
+      "title": "Point Adds and Inclusive Prefix Queries",
+      "category": "prefix",
+      "original": {
+        "points": [
+          {
+            "n": 250,
+            "status": "OK",
+            "time_ms": 0.13355002738535404
+          },
+          {
+            "n": 500,
+            "status": "OK",
+            "time_ms": 0.4960499645676464
+          },
+          {
+            "n": 1000,
+            "status": "OK",
+            "time_ms": 1.8655500025488436
+          },
+          {
+            "n": 2000,
+            "status": "OK",
+            "time_ms": 6.9659499858971685
+          },
+          {
+            "n": 4000,
+            "status": "OK",
+            "time_ms": 27.829350001411512
+          }
+        ],
+        "alpha": 1.9217929027593117,
+        "r2": 0.9998984300476538,
+        "max_n_ms": 27.829350001411512,
+        "tle_triggered": false
+      },
+      "methods": {
+        "baseline_static": {
+          "equivalence_passed": false,
+          "alpha": null,
+          "max_n_ms": null,
+          "speedup": null,
+          "data_structure_used": "unavailable"
+        },
+        "baseline_random_fuzz": {
+          "equivalence_passed": true,
+          "alpha": 1.126249243107719,
+          "max_n_ms": 0.7405000214930624,
+          "speedup": 37.58183550798484,
+          "data_structure_used": "Replaced the O(N^2) naive slice summation with a Fenwick Tree (Binary Indexed Tree) to perform point additions and inclusive prefix sum queries in O(log N) time per operation."
+        },
+        "worstcase_duel": {
+          "equivalence_passed": true,
+          "alpha": 1.015872370346677,
+          "max_n_ms": 0.2710999979171902,
+          "speedup": 102.65344970571422,
+          "data_structure_used": "Optimized using a coordinate-compressed Binary Indexed Tree (Fenwick Tree). Maps unique input indices to contiguous 1-based ranks in O(K log K) pre-processing time (where K <= N), bounding tree size to O(K) and enabling bitwise low-bit clearing (idx &= idx - 1) for fast O(log K) prefix sum queries a",
+          "rounds_used": 2,
+          "r2": 0.9999997414630114,
+          "points": [
+            {
+              "n": 250,
+              "status": "OK",
+              "time_ms": 0.01675001112744212
+            },
+            {
+              "n": 500,
+              "status": "OK",
+              "time_ms": 0.03330002073198557
+            },
+            {
+              "n": 1000,
+              "status": "OK",
+              "time_ms": 0.06629998097196221
+            },
+            {
+              "n": 2000,
+              "status": "OK",
+              "time_ms": 0.13415003195405006
+            },
+            {
+              "n": 4000,
+              "status": "OK",
+              "time_ms": 0.2710999979171902
+            }
+          ],
+          "red_attack_summary": "Generates n operations on an array of length n where every non-query op targets index n-1 with value 1 and every query uses index n-1 (inclusive full prefix). This forces sum(a[:n]) to scan O(n) elements on every query, giving Theta(n^2) total work for solve while staying within the random generator | Generates n operations all at index n-1, alternating updates (+1) and inclusive prefix queries (None). Since the BIT path length for index n-1 is maximized and every operation uses it, both update and query loops take their longest possible traversal, yielding Theta(n log n) work deterministically i"
+        }
+      }
+    },
+    {
+      "id": "p07_trie",
+      "title": "Autocomplete Counts",
+      "category": "strings",
+      "original": {
+        "points": [
+          {
+            "n": 100,
+            "status": "OK",
+            "time_ms": 0.1866999955382198
+          },
+          {
+            "n": 200,
+            "status": "OK",
+            "time_ms": 0.7647500024177134
+          },
+          {
+            "n": 400,
+            "status": "OK",
+            "time_ms": 3.0687999969813973
+          },
+          {
+            "n": 800,
+            "status": "OK",
+            "time_ms": 12.580650014569983
+          },
+          {
+            "n": 1600,
+            "status": "OK",
+            "time_ms": 48.0628999939654
+          }
+        ],
+        "alpha": 2.0056190441171986,
+        "r2": 0.9999223744241945,
+        "max_n_ms": 48.0628999939654,
+        "tle_triggered": false
+      },
+      "methods": {
+        "baseline_static": {
+          "equivalence_passed": true,
+          "alpha": 1.0156932718148888,
+          "max_n_ms": 0.5939000111538917,
+          "speedup": 80.92759570854987,
+          "data_structure_used": "Used a Trie (prefix tree) where each node maintains a count of words passing through it. This reduces prefix count queries from O(N * Q) linear scans to O(N * |W| + Q * |Q|) time."
+        },
+        "baseline_random_fuzz": {
+          "equivalence_passed": true,
+          "alpha": 1.0089356304019421,
+          "max_n_ms": 0.652550021186471,
+          "speedup": 73.65397047505584,
+          "data_structure_used": "Replaced the quadratic nested search with a Trie (prefix tree) built using nested Python dictionaries. Each node stores the count of words passing through it under key `None`. Building the Trie takes O(N * L) time and space, and answering each query takes O(|q|) time."
+        },
+        "worstcase_duel": {
+          "equivalence_passed": true,
+          "alpha": null,
+          "max_n_ms": 0.10274999658577144,
+          "speedup": 467.76546560606926,
+          "data_structure_used": "Aggregated duplicate words first using a hash map to avoid redundant prefix generation, then built prefix frequency counts and answered query lookups in O(1) time per query.",
+          "rounds_used": 2,
+          "r2": null,
+          "points": [
+            {
+              "n": 100,
+              "status": "OK",
+              "time_ms": 0.008400005754083395
+            },
+            {
+              "n": 200,
+              "status": "OK",
+              "time_ms": 0.014699995517730713
+            },
+            {
+              "n": 400,
+              "status": "OK",
+              "time_ms": 0.027950009098276496
+            },
+            {
+              "n": 800,
+              "status": "OK",
+              "time_ms": 0.04954999894835055
+            },
+            {
+              "n": 1600,
+              "status": "OK",
+              "time_ms": 0.10274999658577144
+            }
+          ],
+          "red_attack_summary": "All words are identical ('aaaaaa'), and queries cycle through every prefix length (0-6) with near-equal frequency. Each query forces a full scan of all n words because no prefix can be eliminated early; the sum of startswith calls is n * len(queries) \u2248 n^2, maximizing runtime for the given domain an | All n words are the identical 6-character string 'aaaaaa', so every prefix query of length 0..6 is present in the Counter with multiplicity n. Queries are balanced across all 7 prefix lengths (n//7 with remainder distributed), giving the maximum possible number of shared prefix entries (7n total Cou"
+        }
+      }
+    },
+    {
+      "id": "p08_unique",
+      "title": "Longest Unique Substring",
+      "category": "strings",
+      "original": {
+        "points": [
+          {
+            "n": 100,
+            "status": "OK",
+            "time_ms": 0.026950001483783126
+          },
+          {
+            "n": 200,
+            "status": "OK",
+            "time_ms": 0.062149978475645185
+          },
+          {
+            "n": 400,
+            "status": "OK",
+            "time_ms": 0.13089997810311615
+          },
+          {
+            "n": 800,
+            "status": "OK",
+            "time_ms": 0.2555999963078648
+          },
+          {
+            "n": 1600,
+            "status": "OK",
+            "time_ms": 0.5049500032328069
+          }
+        ],
+        "alpha": 1.003236721607414,
+        "r2": 0.9994184738504305,
+        "max_n_ms": 0.5049500032328069,
+        "tle_triggered": false
+      },
+      "methods": {
+        "baseline_static": {
+          "equivalence_passed": true,
+          "alpha": 1.034011620592694,
+          "max_n_ms": 0.10730000212788582,
+          "speedup": 4.705964522078768,
+          "data_structure_used": "Optimized the algorithm from O(N^2) to O(N) time complexity using a sliding window (two-pointer approach) combined with a hash map (dictionary) to track the most recent index of each character."
+        },
+        "baseline_random_fuzz": {
+          "equivalence_passed": true,
+          "alpha": null,
+          "max_n_ms": 0.0906999921426177,
+          "speedup": 5.567255203713995,
+          "data_structure_used": "Optimized from O(N * min(N, |Sigma|)) to O(N) time complexity using a sliding window approach with a hash map to track the most recent index of each character."
+        },
+        "worstcase_duel": {
+          "equivalence_passed": true,
+          "alpha": null,
+          "max_n_ms": 0.05649999366141856,
+          "speedup": 8.937169201447466,
+          "data_structure_used": "Fast-path for ASCII strings using byte conversion and a fixed-size array (`[-1] * 128`) for direct indexing of character positions. Eliminates hash table overhead, `ord()` calls, and `max()` function call overhead via manual comparison conditional. Includes a dictionary fallback for non-ASCII Unicod",
+          "rounds_used": 2,
+          "r2": null,
+          "points": [
+            {
+              "n": 100,
+              "status": "OK",
+              "time_ms": 0.004149973392486572
+            },
+            {
+              "n": 200,
+              "status": "OK",
+              "time_ms": 0.007099995855242014
+            },
+            {
+              "n": 400,
+              "status": "OK",
+              "time_ms": 0.014150020433589816
+            },
+            {
+              "n": 800,
+              "status": "OK",
+              "time_ms": 0.028449983801692724
+            },
+            {
+              "n": 1600,
+              "status": "OK",
+              "time_ms": 0.05649999366141856
+            }
+          ],
+          "red_attack_summary": "Deterministic O(n) generator producing a repeating cycle of all 8 domain characters ('abcdefghabcdefgh...'). For the given solve (Longest Unique Substring, O(n^2) worst case), the inner loop runs until the next occurrence of the same character; with an 8-letter alphabet, the maximum possible window  | Deterministic O(n) generator emitting the 8-character domain alphabet cyclically ('abcdefghabcdefgh...'). The solve is an O(n) sliding-window scan; given the 8-symbol domain, this input keeps all 8 characters resident in `last_seen` and forces the branch and max-update path on every position after t"
+        }
+      }
+    },
+    {
+      "id": "p09_top",
+      "title": "Streaming Tenth Largest",
+      "category": "heap",
+      "original": {
+        "points": [
+          {
+            "n": 160,
+            "status": "OK",
+            "time_ms": 0.07944999379105866
+          },
+          {
+            "n": 320,
+            "status": "OK",
+            "time_ms": 0.22560000070370734
+          },
+          {
+            "n": 640,
+            "status": "OK",
+            "time_ms": 0.7639500254299492
+          },
+          {
+            "n": 1280,
+            "status": "OK",
+            "time_ms": 3.0548500071745366
+          },
+          {
+            "n": 2560,
+            "status": "OK",
+            "time_ms": 12.538500013761222
+          }
+        ],
+        "alpha": 1.8363466460368632,
+        "r2": 0.9962642813087174,
+        "max_n_ms": 12.538500013761222,
+        "tle_triggered": false
+      },
+      "methods": {
+        "baseline_static": {
+          "equivalence_passed": true,
+          "alpha": 1.3160672577315566,
+          "max_n_ms": 0.1474000164307654,
+          "speedup": 85.06444108607427,
+          "data_structure_used": "Maintains a min-heap of size 10 to track the 10 largest elements seen so far in the stream. The root of the min-heap provides the 10th largest element in O(1) time, updating in O(log 10) time per new element."
+        },
+        "baseline_random_fuzz": {
+          "equivalence_passed": true,
+          "alpha": 0.9469667624698447,
+          "max_n_ms": 0.10014997678808868,
+          "speedup": 125.19723334826061,
+          "data_structure_used": "Maintains a min-heap of size 10 containing the 10 largest elements seen so far in the stream. The root of the min-heap always corresponds to the 10th largest element, allowing O(1) lookup and O(log 10) streaming updates instead of re-sorting the prefix array."
+        },
+        "worstcase_duel": {
+          "equivalence_passed": true,
+          "alpha": null,
+          "max_n_ms": 0.08060000254772604,
+          "speedup": 155.56451138244995,
+          "data_structure_used": "Maintains a fixed sorted list of size 10 instead of a min-heap. When a stream element exceeds the current 10th largest element (h[0]), it updates the sorted list using fast O(1) pop/append operations if the element exceeds the current maximum (h[-1]), or binary insertion via bisect.insort otherwise.",
+          "rounds_used": 2,
+          "r2": null,
+          "points": [
+            {
+              "n": 160,
+              "status": "OK",
+              "time_ms": 0.008800008799880743
+            },
+            {
+              "n": 320,
+              "status": "OK",
+              "time_ms": 0.014749995898455381
+            },
+            {
+              "n": 640,
+              "status": "OK",
+              "time_ms": 0.02400000812485814
+            },
+            {
+              "n": 1280,
+              "status": "OK",
+              "time_ms": 0.04365001223050058
+            },
+            {
+              "n": 2560,
+              "status": "OK",
+              "time_ms": 0.08060000254772604
+            }
+          ],
+          "red_attack_summary": "Deterministic O(n) generator producing a strided pseudo-permutation over the full [\u2212n, n] domain. Coprime stride avoids long Timsort runs and duplicate-heavy inputs, forcing repeated full sorting in solve's sorted(x[:i]) for each prefix, while keeping values within the exact random.randint(-n, n) do | Deterministic O(n) worst case for the streaming tenth-largest loop: the first ten values are the smallest domain values, so the initial min-heap minimum is very low; every subsequent value is larger than the running minimum, triggering heapq.heapreplace on every iteration. Values stay exactly within"
+        }
+      }
+    },
+    {
+      "id": "p10_rooms",
+      "title": "Peak Concurrent Half-open Meetings",
+      "category": "heap",
+      "original": {
+        "points": [
+          {
+            "n": 120,
+            "status": "OK",
+            "time_ms": 0.2778000198304653
+          },
+          {
+            "n": 240,
+            "status": "OK",
+            "time_ms": 1.1354000016581267
+          },
+          {
+            "n": 480,
+            "status": "OK",
+            "time_ms": 4.968949971953407
+          },
+          {
+            "n": 960,
+            "status": "OK",
+            "time_ms": 20.719500025734305
+          },
+          {
+            "n": 1920,
+            "status": "OK",
+            "time_ms": 82.73075000033714
+          }
+        ],
+        "alpha": 2.062618293341396,
+        "r2": 0.999897032837634,
+        "max_n_ms": 82.73075000033714,
+        "tle_triggered": false
+      },
+      "methods": {
+        "baseline_static": {
+          "equivalence_passed": true,
+          "alpha": 0.5145619468923865,
+          "max_n_ms": 0.28550002025440335,
+          "speedup": 289.77493566066096,
+          "data_structure_used": "Optimized peak active meeting count from O(N^2) to O(N log N) using a sweep-line event-counting algorithm. Intervals are converted into start (+1) and end (-1) events, sorted by time (processing end events before start events at identical timestamps), and iterated to track the maximum concurrent int"
+        },
+        "baseline_random_fuzz": {
+          "equivalence_passed": false,
+          "alpha": null,
+          "max_n_ms": null,
+          "speedup": null,
+          "data_structure_used": "unavailable"
+        },
+        "worstcase_duel": {
+          "equivalence_passed": false,
+          "alpha": null,
+          "max_n_ms": null,
+          "speedup": null,
+          "data_structure_used": "unavailable",
+          "rounds_used": 2,
+          "r2": null,
+          "points": [],
+          "red_attack_summary": "Deterministic O(n) adversarial input: n intervals [i % n, n), all ending at maximum endpoint n and covering every start index; forces solve to perform full O(n^2) scan with peak n, matching generate_random's domain [0,n-1] for starts and [1,n] for lengths, size n. | Deterministic O(n) adversarial input for n intervals. Starts cover [0, n-1] via reverse cycling, and lengths are either n or n-1 (both valid in [1, n]), so endpoints are large and every candidate start in the list overlaps nearly all intervals. solve's max(...) generator evaluates all n starts again"
+        }
+      }
+    },
+    {
+      "id": "p11_graph",
+      "title": "Online Undirected Connectivity",
+      "category": "graph_dp",
+      "original": {
+        "points": [
+          {
+            "n": 160,
+            "status": "OK",
+            "time_ms": 0.17650003428570926
+          },
+          {
+            "n": 320,
+            "status": "OK",
+            "time_ms": 0.48550000065006316
+          },
+          {
+            "n": 640,
+            "status": "OK",
+            "time_ms": 1.7303999920841306
+          },
+          {
+            "n": 1280,
+            "status": "OK",
+            "time_ms": 7.824450003681704
+          },
+          {
+            "n": 2560,
+            "status": "OK",
+            "time_ms": 30.152699997415766
+          }
+        ],
+        "alpha": 1.884339598062206,
+        "r2": 0.9953888541457102,
+        "max_n_ms": 30.152699997415766,
+        "tle_triggered": false
+      },
+      "methods": {
+        "baseline_static": {
+          "equivalence_passed": true,
+          "alpha": 0.9949653522912607,
+          "max_n_ms": 0.45750002027489245,
+          "speedup": 65.90753805715305,
+          "data_structure_used": "Replaced per-query BFS graph traversals with a Disjoint Set Union (Union-Find) data structure with path compression and union by rank. This improves connectivity queries and edge insertions to near-constant amortized time O(\u03b1(N))."
+        },
+        "baseline_random_fuzz": {
+          "equivalence_passed": true,
+          "alpha": 0.9720828251695205,
+          "max_n_ms": 0.33325000549666584,
+          "speedup": 90.48071867989044,
+          "data_structure_used": "Replaced graph DFS connectivity queries with a Disjoint Set Union (Union-Find) data structure featuring path compression to answer incremental connectivity queries in near-constant amortized time."
+        },
+        "worstcase_duel": {
+          "equivalence_passed": true,
+          "alpha": 1.0407826287592792,
+          "max_n_ms": 0.32655001268722117,
+          "speedup": 92.33715763562647,
+          "data_structure_used": "Optimized Disjoint Set Union (DSU / Union-Find) using full path compression and union by rank. Tree height is logarithmic, keeping recursion shallow and operations near O(1) amortized time.",
+          "rounds_used": 2,
+          "r2": 0.9994828948061392,
+          "points": [
+            {
+              "n": 160,
+              "status": "OK",
+              "time_ms": 0.020749983377754688
+            },
+            {
+              "n": 320,
+              "status": "OK",
+              "time_ms": 0.03925000783056021
+            },
+            {
+              "n": 640,
+              "status": "OK",
+              "time_ms": 0.07715003448538482
+            },
+            {
+              "n": 1280,
+              "status": "OK",
+              "time_ms": 0.16330002108588815
+            },
+            {
+              "n": 2560,
+              "status": "OK",
+              "time_ms": 0.32655001268722117
+            }
+          ],
+          "red_attack_summary": "Builds a path of length floor(n/2) using edge insertions, then issues floor(n/2) connectivity queries from one endpoint to the far endpoint. Each query forces the solver's DFS to traverse O(n) vertices, giving O(n^2) total runtime, which is the worst case for the naive repeated-DFS approach. Operati | Builds a linear union-find chain of depth n-1 by attaching each new vertex i under i-1 (parent[i]=i-1), then issues one connectivity query between the deepest node n-1 and node 0. The query forces a full O(n) path traversal before compression collapses the chain, maximizing total work for this path-"
+        }
+      }
+    },
+    {
+      "id": "p12_dag",
+      "title": "Longest Path in a Forward DAG",
+      "category": "graph_dp",
+      "original": {
+        "points": [
+          {
+            "n": 80,
+            "status": "OK",
+            "time_ms": 1.8267499981448054
+          },
+          {
+            "n": 160,
+            "status": "OK",
+            "time_ms": 14.996000012615696
+          },
+          {
+            "n": 320,
+            "status": "OK",
+            "time_ms": 130.3634499781765
+          },
+          {
+            "n": 640,
+            "status": "TLE",
+            "time_ms": null
+          }
+        ],
+        "alpha": 3.07855821075681,
+        "r2": 0.9999399210776758,
+        "max_n_ms": null,
+        "tle_triggered": true
+      },
+      "methods": {
+        "baseline_static": {
+          "equivalence_passed": true,
+          "alpha": 2.051705045700192,
+          "max_n_ms": 4.76630000048317,
+          "speedup": null,
+          "data_structure_used": "Replaced O(V*(V+E)) all-pairs reachability search with an O(V+E) single-pass dynamic programming array that tracks the longest path ending at each node in topological order."
+        },
+        "baseline_random_fuzz": {
+          "equivalence_passed": true,
+          "alpha": 2.0777884410530842,
+          "max_n_ms": 5.156800005352125,
+          "speedup": null,
+          "data_structure_used": "1D dynamic programming array to compute the longest path in O(V + E) time by processing vertices in topological order (natural order 0 to N-1)."
+        },
+        "worstcase_duel": {
+          "equivalence_passed": true,
+          "alpha": 2.0759578965453125,
+          "max_n_ms": 5.0504500104580075,
+          "speedup": null,
+          "data_structure_used": "Dynamic programming array `dp` storing the longest path distance to each vertex, updated in natural topological order ($0 \\dots n-1$) by pushing path increments `dp[i] + 1` to outgoing forward neighbors.",
+          "rounds_used": 2,
+          "r2": 0.9994153943840828,
+          "points": [
+            {
+              "n": 80,
+              "status": "OK",
+              "time_ms": 0.021100015146657825
+            },
+            {
+              "n": 160,
+              "status": "OK",
+              "time_ms": 0.06964997737668455
+            },
+            {
+              "n": 320,
+              "status": "OK",
+              "time_ms": 0.2683000057004392
+            },
+            {
+              "n": 640,
+              "status": "OK",
+              "time_ms": 1.2492499954532832
+            },
+            {
+              "n": 1280,
+              "status": "OK",
+              "time_ms": 5.0504500104580075
+            }
+          ],
+          "red_attack_summary": "A single path 0->1->...->n-1 where every vertex has exactly one outgoing edge to the next vertex (valid range i+1..n-1). The solver's outer loop considers every start, and for each start the inner loop visits all reachable vertices; this maximizes the total number of (i,j) relaxation operations acro | Complete forward DAG: every vertex i has edges to all later vertices j>i. This maximizes total edge relaxations at (n-1)n/2 while keeping generation O(n^2) list construction via range; all targets satisfy the random generator's domain j in [i+1, n-1]. The solver's inner loop over x[i] performs maxim"
+        }
+      }
+    }
+  ]
+}
