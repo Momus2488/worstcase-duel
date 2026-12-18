@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: worstcase-duel
+    runtime: node
+    plan: free
+    rootDir: web
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build
+    startCommand: pnpm start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DEEPSEEK_BASE_URL
+        value: https://api.deepseek.com
+      - key: DEEPSEEK_RED_MODEL
+        value: deepseek-chat
+      - key: GEMINI_BLUE_MODEL
+        value: gemini-3.5-flash
+      - key: RATE_LIMIT_MAX_PER_HOUR
+        value: "20"
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
