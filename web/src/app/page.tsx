@@ -287,7 +287,9 @@ export default function ArenaStudioPage() {
       }
     } catch (err) {
       if (controller.signal.aborted) return;
-      setSandboxState("error");
+      const isSandboxFailure =
+        err instanceof Error && /pyodide|worker|sandbox|baseline failed/i.test(err.message);
+      setSandboxState(isSandboxFailure ? "error" : "ready");
       setErrorMessage(
         err instanceof Error
           ? err.message

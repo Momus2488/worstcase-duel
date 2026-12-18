@@ -17,7 +17,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "WorstCaseDuel — Red-Blue Adversarial Complexity & Data-Structure Engine",
   description:
-    "Zero-instrumentation red-blue adversarial arena: DeepSeek Red Team breaks algorithmic complexity with worst-case inputs; Gemini Blue Team optimizes data structures under a deterministic physical timing and differential equivalence oracle.",
+    "Zero-instrumentation red-blue adversarial arena: DeepSeek Red Team breaks algorithmic complexity with worst-case inputs; Gemini Blue Team optimizes data structures under empirical complexity timing and differential equivalence checks.",
 };
 
 export default function RootLayout({

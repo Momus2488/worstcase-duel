@@ -7,7 +7,11 @@ import {
   RedTeamRequestSchema,
   SHARED_MAX_OUTPUT_TOKENS,
 } from "@/lib/prompts";
-import { checkRequestRateLimit, sharedKeysEnabled } from "@/lib/rate-limit";
+import {
+  checkRequestRateLimit,
+  sharedKeysEnabled,
+  sharedRateLimiter,
+} from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -18,6 +22,35 @@ const UPSTREAM_TIMEOUT_MS = 45_000;
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const customKey = request.headers.get("x-deepseek-key")?.trim() ?? "";
   const hasCustomKey = customKey.length > 0;
+
+  // Enforce ingress ceiling before returning 403 so disabled shared mode never burns shared quota buckets
+  if (!hasCustomKey && !sharedKeysEnabled()) {
+    const ingress = sharedRateLimiter.check("global:ingress", {
+      maxRequests: 600,
+    });
+    if (!ingress.allowed) {
+      return NextResponse.json(
+        {
+          error: `Rate limit exceeded (${ingress.limit} requests/hour). Retry in ${ingress.retryAfterSeconds}s.`,
+        },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(ingress.retryAfterSeconds),
+            "X-RateLimit-Limit": String(ingress.limit),
+            "X-RateLimit-Remaining": "0",
+          },
+        }
+      );
+    }
+    return NextResponse.json(
+      {
+        error:
+          "This demo requires your own API keys. Use Instant Replay for a free preview.",
+      },
+      { status: 403 }
+    );
+  }
 
   const rate = checkRequestRateLimit(request.headers, {
     hasCustomKey,
@@ -62,9 +95,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const reqData = validated.data;
   // Never fall back to the shared server key if the caller supplied a BYOK header
-  if (!hasCustomKey && !sharedKeysEnabled()) {
-    return NextResponse.json({ error: "This demo requires your own API keys. Use Instant Replay for a free preview." }, { status: 403 });
-  }
   const apiKey = hasCustomKey
     ? customKey
     : process.env.DEEPSEEK_API_KEY?.trim() || "";
@@ -129,6 +159,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   if (!upstreamRes.ok) {
+    await upstreamRes.body?.cancel().catch(() => {});
     if (upstreamRes.status === 401 || upstreamRes.status === 403) {
       return NextResponse.json(
         {
@@ -186,7 +217,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       fallbackScaleGrid: reqData.scaleGrid,
       language: reqData.language,
     });
-    if (JSON.stringify(attack).includes(apiKey)) throw Error("Credential in response");
+    if (apiKey.length >= 8 && JSON.stringify(attack).includes(apiKey)) {
+      throw Error("Credential in response");
+    }
     return NextResponse.json(attack, {
       status: 200,
       headers: {

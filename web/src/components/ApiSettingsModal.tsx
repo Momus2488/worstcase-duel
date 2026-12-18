@@ -90,10 +90,12 @@ export function ApiSettingsModal({
           <div className="flex items-start gap-2.5 rounded border border-arena-border bg-arena-bg p-3 text-xs text-slate-400">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-arena-emerald" />
             <p className="leading-relaxed">
-              Keys stay in page memory until reload. This server receives them per request via
-              <code className="mx-1 font-mono text-slate-200">x-deepseek-key</code> and
-              <code className="mx-1 font-mono text-slate-200">x-gemini-key</code> headers. Leave blank to
-              use server keys if enabled (rate-limited) or run <span className="text-slate-200">Instant Replay</span> with zero keys.
+              Keys live in browser page memory only (cleared on reload) and are forwarded per
+              request via <code className="mx-1 font-mono text-slate-200">x-deepseek-key</code> and
+              <code className="mx-1 font-mono text-slate-200">x-gemini-key</code> headers. Both keys
+              are required for <span className="text-slate-200">Live Duel</span> when server shared
+              keys are disabled (default on public deployments); use{" "}
+              <span className="text-slate-200">Instant Replay</span> anytime with zero keys.
             </p>
           </div>
 
@@ -108,7 +110,7 @@ export function ApiSettingsModal({
 
             <div>
               <label className="mb-1 block font-mono text-[11px] text-slate-400">
-                DeepSeek API Key (Optional BYOK)
+                DeepSeek API Key (BYOK — required for Live Duel)
               </label>
               <div className="relative">
                 <input
@@ -170,7 +172,7 @@ export function ApiSettingsModal({
 
             <div>
               <label className="mb-1 block font-mono text-[11px] text-slate-400">
-                Gemini API Key (Optional BYOK)
+                Gemini API Key (BYOK — required for Live Duel)
               </label>
               <div className="relative">
                 <input

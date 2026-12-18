@@ -380,17 +380,21 @@ def _wcd_run_equivalence(original_code, optimized_code, fn_name, edge_cases_json
                     },
                 })
 
-            if not _wcd_deep_equal(expected, actual) or not _wcd_deep_equal(orig_args, opt_args):
+            same_output = _wcd_deep_equal(expected, actual)
+            if not same_output or not _wcd_deep_equal(orig_args, opt_args):
+                counterexample = {
+                    "layer": layer,
+                    "inputSummary": input_summary,
+                    "expectedSummary": _wcd_summarize(expected),
+                    "actualSummary": _wcd_summarize(actual),
+                }
+                if same_output:
+                    counterexample["error"] = "Post-call arguments differ."
                 return json.dumps({
                     "passed": False,
                     "totalCases": total_cases,
                     "passedCases": passed_cases,
-                    "firstCounterexample": {
-                        "layer": layer,
-                        "inputSummary": input_summary,
-                        "expectedSummary": _wcd_summarize(expected),
-                        "actualSummary": _wcd_summarize(actual),
-                    },
+                    "firstCounterexample": counterexample,
                 })
 
             passed_cases += 1

@@ -117,6 +117,7 @@ worstcase-duel/
 ├── docs/                 # Technical architecture documentation
 ├── application/          # Project summaries, personal statement, reviewer Q&A
 ├── DESIGN.md             # Dark-first UI design tokens and layout spec
+├── render.yaml           # Render blueprint (BYOK-only shared-key guardrails)
 └── .env.local.example    # Environment variable template
 ```
 

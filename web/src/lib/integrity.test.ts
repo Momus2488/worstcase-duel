@@ -29,6 +29,48 @@ describe("Integrity of measured results", () => {
     expect(verdict({ time_ms: 205 })).toBe("no_improvement");
     expect(verdict({})).toBe("blue_won");
   });
+  it("recognizes resolved TLE at scale 0 and below-noise-floor after points without relaxing hashes", () => {
+    const tleAtScale0: BenchPoint[] = [
+      { n: 100, time_ms: null, status: "TLE" },
+      { n: 200, time_ms: null, status: "SKIPPED" },
+      { n: 400, time_ms: null, status: "SKIPPED" },
+    ];
+    const okAfter: BenchPoint[] = [100, 200, 400].map(n => ({
+      n, time_ms: 0.4, status: "OK", inputHash: "in", outputHash: "out",
+    }));
+    expect(classifyRoundStatus({
+      equivalence: { passed: true, passedCases: 16, totalCases: 16 },
+      beforePoints: tleAtScale0, afterPoints: okAfter,
+      beforeFit: fitEmpiricalExponent(tleAtScale0), afterFit: fitEmpiricalExponent(okAfter),
+      speedup: null,
+    })).toBe("blue_won");
+
+    const beforeSubNoiseTle: BenchPoint[] = [
+      { n: 100, time_ms: 0.04, status: "OK", inputHash: "in", outputHash: "out" },
+      { n: 200, time_ms: null, status: "TLE" },
+      { n: 400, time_ms: null, status: "SKIPPED" },
+    ];
+    const afterSubNoise: BenchPoint[] = [
+      { n: 100, time_ms: 0.02, status: "OK", inputHash: "in", outputHash: "out" },
+      { n: 200, time_ms: 0.03, status: "OK", inputHash: "in", outputHash: "out" },
+      { n: 400, time_ms: 0.04, status: "OK", inputHash: "in", outputHash: "out" },
+    ];
+    expect(classifyRoundStatus({
+      equivalence: { passed: true, passedCases: 16, totalCases: 16 },
+      beforePoints: beforeSubNoiseTle, afterPoints: afterSubNoise,
+      beforeFit: fitEmpiricalExponent(beforeSubNoiseTle), afterFit: fitEmpiricalExponent(afterSubNoise),
+      speedup: null,
+    })).toBe("blue_won");
+
+    // Still fails equivalence if completed pair outputHash disagrees before TLE
+    const mismatchedAfter = afterSubNoise.map((p, i) => (i === 0 ? { ...p, outputHash: "diff" } : p));
+    expect(classifyRoundStatus({
+      equivalence: { passed: true, passedCases: 16, totalCases: 16 },
+      beforePoints: beforeSubNoiseTle, afterPoints: mismatchedAfter,
+      beforeFit: fitEmpiricalExponent(beforeSubNoiseTle), afterFit: fitEmpiricalExponent(mismatchedAfter),
+      speedup: null,
+    })).toBe("equivalence_failed");
+  });
   it("uses structural order and distinguishes typed keys", async () => {
     expect(await fingerprint(new Set([1, 2]))).toBe(await fingerprint(new Set([2, 1])));
     expect(await fingerprint({a: [1], b: 2})).toBe(await fingerprint({b: 2, a: [1]}));

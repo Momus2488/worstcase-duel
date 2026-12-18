@@ -36,14 +36,16 @@ export function classifyRoundStatus(params: {
     if (b.outputHash !== a.outputHash) return "equivalence_failed";
     pairs++;
   }
-  if (!pairs || !equivalence.totalCases || equivalence.passedCases !== equivalence.totalCases)
+  if ((!pairs && !timedOut) || !equivalence.totalCases || equivalence.passedCases !== equivalence.totalCases)
     return "no_improvement";
   const ratio = computeSpeedup(beforePoints, afterPoints);
-  if (ratio === null || ratio < 1) return "no_improvement";
+  if (ratio !== null && ratio < 1) return "no_improvement";
+  if (timedOut) return "blue_won";
+  if (ratio === null) return "no_improvement";
   const reliableSlope = [beforeFit, afterFit].every(f => f.validPoints >= 3 && (f.r2 ?? 0) >= 0.9);
   const slopeWin = reliableSlope && beforeFit.alpha !== null && afterFit.alpha !== null &&
     beforeFit.alpha - afterFit.alpha >= 0.3;
-  return timedOut || ratio >= 1.25 || slopeWin ? "blue_won" : "no_improvement";
+  return ratio >= 1.25 || slopeWin ? "blue_won" : "no_improvement";
 }
 
 export function checkedRound(round: DuelRound): DuelRound {

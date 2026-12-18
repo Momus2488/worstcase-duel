@@ -20,6 +20,7 @@ import {
 import { getPresetById, PRESET_PROBLEMS } from "./presets";
 import { POST as postRedTeam } from "@/app/api/red-team/route";
 import { POST as postBlueTeam } from "@/app/api/blue-team/route";
+import { GET as getHealth } from "@/app/api/health/route";
 
 describe("extractJsonObject", () => {
   it("parses raw JSON object directly", () => {
@@ -414,6 +415,7 @@ describe("API routes (/api/red-team and /api/blue-team)", () => {
     delete process.env.DEEPSEEK_API_KEY;
     delete process.env.GEMINI_API_KEY;
     delete process.env.RATE_LIMIT_MAX_PER_HOUR;
+    delete process.env.SHARED_DEMO_KEYS;
   });
 
   afterEach(() => {
@@ -926,5 +928,103 @@ describe("API routes (/api/red-team and /api/blue-team)", () => {
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: string };
     expect(body.error).toContain("Gemini API key");
+  });
+
+  it("GET /api/health returns 200 ok JSON", async () => {
+    const res = await getHealth();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, status: "healthy" });
+  });
+
+  it("returns 403 (>20 times without burning shared buckets) when SHARED_DEMO_KEYS=disabled and no BYOK key", async () => {
+    process.env.SHARED_DEMO_KEYS = "disabled";
+    process.env.RATE_LIMIT_MAX_PER_HOUR = "5";
+
+    for (let i = 0; i < 25; i++) {
+      const req = new NextRequest("http://localhost:3000/api/red-team", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          language: "python",
+          fnName: "solve",
+          code: "def solve(x): return x",
+          round: 1,
+          scaleGrid: [10, 20],
+        }),
+      });
+      const res = await postRedTeam(req);
+      expect(res.status).toBe(403);
+    }
+
+    const blueReq = new NextRequest("http://localhost:3000/api/blue-team", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    const blueRes = await postBlueTeam(blueReq);
+    expect(blueRes.status).toBe(403);
+  });
+
+  it("falls back to fallbackScaleGrid when Red Team returns duplicate scaleGrid values like [100, 100]", () => {
+    const parsed = parseRedTeamAttack(
+      JSON.stringify({
+        vulnerabilityType: "Quadratic scan",
+        hypothesis: "Duplicate scales from model",
+        predictedComplexity: "O(n^2)",
+        generatorCode: "def generate_worst_case(n):\n    return list(range(n))",
+        scaleGrid: [100, 100],
+        attackSummary: "Duplicate scale grid.",
+      }),
+      {
+        round: 1,
+        modelUsed: "deepseek-chat",
+        fallbackScaleGrid: [250, 500, 1000],
+        language: "python",
+      }
+    );
+    expect(parsed.scaleGrid).toEqual([250, 500, 1000]);
+  });
+
+  it("rejects invalid model characters with HTTP 400 on /api/red-team and /api/blue-team", async () => {
+    const redReq = new NextRequest("http://localhost:3000/api/red-team", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-deepseek-key": "sk-byok-model-test-1234",
+      },
+      body: JSON.stringify({
+        language: "python",
+        fnName: "solve",
+        code: "def solve(x): return x",
+        round: 1,
+        scaleGrid: [10, 20],
+        model: "deepseek-chat?evil=1",
+      }),
+    });
+    const redRes = await postRedTeam(redReq);
+    expect(redRes.status).toBe(400);
+
+    const preset = getPresetById("subarray_target_sum");
+    const round = preset.replayRounds[0];
+    const blueReq = new NextRequest("http://localhost:3000/api/blue-team", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-gemini-key": "AIzaByokModelTest1234",
+      },
+      body: JSON.stringify({
+        language: "javascript",
+        fnName: preset.fnName,
+        originalCode: preset.slowCode,
+        currentCode: preset.slowCode,
+        round: 1,
+        redAttack: round.redAttack,
+        beforePoints: round.beforePoints,
+        beforeFit: round.beforeFit,
+        model: "gemini-3.5-flash invalid space",
+      }),
+    });
+    const blueRes = await postBlueTeam(blueReq);
+    expect(blueRes.status).toBe(400);
   });
 });

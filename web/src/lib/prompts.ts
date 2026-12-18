@@ -77,7 +77,13 @@ export const RedTeamRequestSchema: z.ZodType<RedTeamRequest> = z.object({
     .array(z.number().int().positive().max(500_000))
     .min(2)
     .max(10),
-  model: z.string().trim().min(1).max(120).optional(),
+  model: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .regex(/^[A-Za-z0-9._:/-]+$/, "model contains invalid characters")
+    .optional(),
 });
 
 export const BlueTeamRequestSchema: z.ZodType<BlueTeamRequest> = z.object({
@@ -107,7 +113,13 @@ export const BlueTeamRequestSchema: z.ZodType<BlueTeamRequest> = z.object({
   beforePoints: z.array(BenchPointSchema).max(20),
   beforeFit: ComplexityFitSchema,
   failedEquivalence: FailedEquivalenceSchema.optional(),
-  model: z.string().trim().min(1).max(120).optional(),
+  model: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .regex(/^[A-Za-z0-9._:/-]+$/, "model contains invalid characters")
+    .optional(),
 });
 
 const RedTeamModelOutputSchema = z.object({
@@ -473,10 +485,13 @@ export function parseRedTeamAttack(
   const cleanedCode = stripCodeFences(parsed.generatorCode);
   validateGeneratorSignature(cleanedCode, ctx.language);
 
+  const dedupedGrid = parsed.scaleGrid
+    ? [...new Set(parsed.scaleGrid)].sort((a, b) => a - b)
+    : [];
   const normalizedScaleGrid =
-    parsed.scaleGrid && parsed.scaleGrid.length >= 2
-      ? [...new Set(parsed.scaleGrid)].sort((a, b) => a - b)
-      : [...ctx.fallbackScaleGrid].sort((a, b) => a - b);
+    dedupedGrid.length >= 2
+      ? dedupedGrid
+      : [...new Set(ctx.fallbackScaleGrid)].sort((a, b) => a - b);
 
   return {
     round: ctx.round,
