@@ -129,8 +129,21 @@ def _wcd_normalize_args(generated, min_pos, max_pos, has_varargs):
             return tuple(generated)
     return (generated,)
 
+_WCD_BLOCKED_MODULES = frozenset({"js", "pyodide", "pyodide_js", "pyodide_http", "micropip"})
+
+def _wcd_safe_import(name, globals=None, locals=None, fromlist=(), level=0):
+    root = str(name).split(".", 1)[0]
+    if root in _WCD_BLOCKED_MODULES:
+        raise ImportError(f"Module '{name}' is blocked in the sandbox.")
+    return __import__(name, globals, locals, fromlist, level)
+
+def _wcd_user_builtins():
+    b = dict(__builtins__) if isinstance(__builtins__, dict) else dict(vars(__builtins__))
+    b["__import__"] = _wcd_safe_import
+    return b
+
 def _wcd_compile_target(code, fn_name):
-    ns = {}
+    ns = {"__builtins__": _wcd_user_builtins()}
     exec(code, ns, ns)
     fn = ns.get(fn_name)
     if not callable(fn):
@@ -138,7 +151,7 @@ def _wcd_compile_target(code, fn_name):
     return fn, _wcd_arity(fn)
 
 def _wcd_compile_generator(code):
-    ns = {}
+    ns = {"__builtins__": _wcd_user_builtins()}
     exec(code, ns, ns)
     for name in (
         "generate_worst_case",
@@ -158,7 +171,12 @@ def _wcd_compile_generator(code):
 
 def _wcd_hash(value):
     def encode(x):
-        if type(x) in (int, float, str, bool, type(None)):
+        if type(x) is float:
+            if not math.isfinite(x):
+                raise ValueError("Non-finite float result")
+            q = round(x, 9)
+            return ("float", 0.0 if q == 0.0 else q)
+        if type(x) in (int, str, bool, type(None)):
             return (type(x).__name__, x)
         if isinstance(x, dict):
             return ("dict", sorted((encode(k), encode(v)) for k,v in x.items()))

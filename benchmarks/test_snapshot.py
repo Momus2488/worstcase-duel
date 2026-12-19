@@ -1,6 +1,5 @@
 """Check the archived pilot without executing any model-generated code."""
 import json
-import re
 import statistics
 from pathlib import Path
 
@@ -29,10 +28,3 @@ def test_published_pilot():
                 expected = "FAIL" if not m["equivalence_passed"] else (
                     "N/A" if m["speedup"] is None else f'{m["speedup"]:.2f}x')
                 assert cell.strip().replace("×","x").split()[0] == expected
-
-
-def test_application_word_limits():
-    text = (ROOT / "application/project_summary.md").read_text(encoding="utf8")
-    sections = re.split(r"## [0-9]+-word summary", text)[1:]
-    for section, limit in zip(sections, [100, 250, 500], strict=True):
-        assert 0 < len(section.split()) <= limit

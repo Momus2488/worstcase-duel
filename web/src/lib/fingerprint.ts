@@ -7,7 +7,9 @@ export async function fingerprint(value: unknown): Promise<string> {
     if (typeof x === "number") {
       if (!Number.isFinite(x) || (Number.isInteger(x) && !Number.isSafeInteger(x)))
         throw Error("Non-finite or unsafe number. Use BigInt for exact integers.");
-      return x;
+      if (Number.isInteger(x)) return Object.is(x, -0) ? 0 : x;
+      const q = Math.round(x * 1e9) / 1e9;
+      return Object.is(q, -0) ? 0 : q;
     }
     if (x === undefined) return ["undefined"];
     if (typeof x === "bigint") return ["bigint", String(x)];

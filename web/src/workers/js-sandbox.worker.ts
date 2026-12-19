@@ -20,6 +20,28 @@ import { fingerprint } from "../lib/fingerprint";
 
 const workerSelf = globalThis as unknown as DedicatedWorkerGlobalScope;
 
+// Harden worker global scope against network/storage escapes via Function constructor
+for (const key of [
+  "fetch",
+  "XMLHttpRequest",
+  "WebSocket",
+  "EventSource",
+  "importScripts",
+  "indexedDB",
+  "caches",
+  "BroadcastChannel",
+] as const) {
+  try {
+    Object.defineProperty(globalThis, key, {
+      value: undefined,
+      writable: false,
+      configurable: false,
+    });
+  } catch {
+    // Ignore non-configurable host properties
+  }
+}
+
 const SHADOWED_GLOBALS = [
   "fetch",
   "XMLHttpRequest",

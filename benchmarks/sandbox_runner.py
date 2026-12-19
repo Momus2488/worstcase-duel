@@ -16,7 +16,7 @@ if sys.platform == "linux":
     resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
 request = json.load(sys.stdin.buffer)
 random.seed(1783)
-allowed = set("random math collections heapq bisect itertools functools operator string typing statistics array re".split())
+allowed = set("random math collections heapq bisect itertools functools string typing statistics array re".split())
 
 def restricted_import(name, *args):
     if name not in allowed:
@@ -30,6 +30,8 @@ def load(src, name):
             raise ValueError("private attribute")
         if isinstance(node, ast.Name) and node.id.startswith("__"):
             raise ValueError("private name")
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and "__" in node.value:
+            raise ValueError("private string")
     names = "abs all any bool bytes callable chr dict divmod enumerate filter float frozenset hash hex int isinstance iter len list map max min next ord pow range repr reversed round set slice sorted str sum tuple type zip Exception ValueError IndexError KeyError RuntimeError TypeError AssertionError StopIteration".split()
     safe = {k:getattr(builtins,k) for k in names}
     safe.update(__import__=restricted_import, __build_class__=builtins.__build_class__)
@@ -39,8 +41,11 @@ def load(src, name):
 
 def canonical(x):
     if type(x) in (str, int, float, bool, type(None)):
-        if type(x) is float and not math.isfinite(x):
-            raise ValueError("non-finite result")
+        if type(x) is float:
+            if not math.isfinite(x):
+                raise ValueError("non-finite result")
+            q = round(x, 9)
+            return ("float", 0.0 if q == 0.0 else q)
         return (type(x).__name__, x)
     if type(x) is dict:
         return ("dict", sorted((canonical(k), canonical(v)) for k,v in x.items()))
@@ -59,7 +64,11 @@ def same(a,b):
     if isinstance(a,(tuple,list)):
         return len(a)==len(b) and all(same(i,j) for i,j in zip(a,b))
     if isinstance(a,dict):
-        return {canonical(k) for k in a}=={canonical(k) for k in b} and all(same(a[k],b[k]) for k in a)
+        if len(a)!=len(b):
+            return False
+        ka = {json.dumps(canonical(k), allow_nan=False) for k in a}
+        kb = {json.dumps(canonical(k), allow_nan=False) for k in b}
+        return ka==kb and all(k in b and same(a[k],b[k]) for k in a)
     return canonical(a)==canonical(b)
 
 def emit(**kw):
@@ -178,8 +187,9 @@ def fit_empirical_exponent(points):
     xy = sum((x-mx)*(y-my) for x,y in pairs)
     alpha = xy/xx
     r2 = min(1.0, xy**2/(xx*yy)) if yy else 1.0
-    label = ("O(1)/O(log n)" if alpha < 0.5 else "O(n) / O(n log n)" if alpha < 1.5
-             else "O(n^2)" if alpha < 2.5 else "O(n^3+)")
+    # Heuristic class thresholds aligned with web/src/lib/complexity.ts
+    label = ("O(1) / O(log n)" if alpha < 0.35 else "O(n)" if alpha < 1.15
+             else "O(n log n)" if alpha < 1.45 else "O(n^2)" if alpha < 2.45 else "O(n^3+)")
     return dict(alpha=alpha, r2=r2, estimated_class="TLE" if tle else label)
 
 

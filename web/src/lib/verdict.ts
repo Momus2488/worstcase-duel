@@ -49,12 +49,13 @@ export function classifyRoundStatus(params: {
 }
 
 export function checkedRound(round: DuelRound): DuelRound {
-  const { beforePoints, afterPoints, status } = round;
+  const next: DuelRound = { ...round };
+  const { beforePoints, afterPoints, status } = next;
   const mismatch = beforePoints.find((p,i) => p.status === "OK" &&
     afterPoints[i]?.status === "OK" && p.outputHash !== afterPoints[i].outputHash);
-  if (status === "equivalence_failed" && mismatch && round.equivalence.passed) {
-    round.equivalence = {
-      ...round.equivalence, passed: false, totalCases: round.equivalence.totalCases + 1,
+  if (status === "equivalence_failed" && mismatch && next.equivalence.passed) {
+    next.equivalence = {
+      ...next.equivalence, passed: false, totalCases: next.equivalence.totalCases + 1,
       firstCounterexample: {
         layer: "red_scaled", inputSummary: "N=" + mismatch.n,
         expectedSummary: "Original result and arguments",
@@ -62,8 +63,8 @@ export function checkedRound(round: DuelRound): DuelRound {
       }
     };
   }
-  if (status === "error" || !round.equivalence.passed || afterPoints.some(p => p.status !== "OK"))
-    round.speedup = null;
-  round.measured = status !== "error" && round.equivalence.passed && afterPoints.every(p => p.status === "OK");
-  return round;
+  if (status === "error" || !next.equivalence.passed || afterPoints.some(p => p.status !== "OK"))
+    next.speedup = null;
+  next.measured = status !== "error" && next.equivalence.passed && afterPoints.every(p => p.status === "OK");
+  return next;
 }

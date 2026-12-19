@@ -202,3 +202,27 @@ def test_call_matched_control():
     assert not errors
     assert all(len(calls)==4 for calls in replay["calls"].values())
     assert all(m["equivalence_passed"] for m in row["methods"].values())
+
+
+def test_tuple_key_dict_and_float_reorder_fingerprints():
+    code = "def solve(xs):\n    return {(i, i + 1): v for i, v in enumerate(xs)}"
+    gen = "def generate_random(n):\n    return list(range(n))"
+    res = runner.verify_equivalence(code, code, "solve", [[1, 2, 3]], gen, [[[4, 5]]])
+    assert res["passed"]
+
+    a = "def solve(xs):\n    s = 0.0\n    for x in xs: s += x\n    return s"
+    b = "def solve(xs):\n    s = 0.0\n    for x in reversed(xs): s += x\n    return s"
+    suite = [[0.1 * (i % 7) + 1e-3 * i for i in range(k)] for k in (10, 500, 1000)]
+    fa, fb = {}, {}
+    runner.measure(a, [500, 1000], [suite], fingerprints=fa)
+    runner.measure(b, [500, 1000], [suite], fingerprints=fb)
+    assert fa == fb
+
+
+def test_sandbox_blocks_operator_and_dunder_strings():
+    bad_op = "import operator\ndef solve(x): return operator.attrgetter('__class__')(x)"
+    bad_str = "def solve(x): return '__subclasses__'"
+    gen = "def generate_random(n):\n    return list(range(n))"
+    for bad in (bad_op, bad_str):
+        res = runner.verify_equivalence("def solve(x): return x", bad, "solve", [[1]], gen, [[[1]]])
+        assert not res["passed"]

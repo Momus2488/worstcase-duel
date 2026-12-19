@@ -48,7 +48,7 @@ No API keys are required to inspect presets or run real timings on your own CPU:
 2. Choose the target runtime (**Python** via Pyodide 0.27.5 WASM or **JS** via isolated V8 Web Worker) and pick any of the **6 built-in algorithmic trap presets** from the dropdown.
 3. Click **Start Duel** to replay the saved multi-round Red-Blue transcript, inspect the **Side-by-Side Diff** in the left pane, and review the timing curve and round log on the right.
 4. Click **Run Physical Oracle Locally** to discard the saved timings and re-execute both the original and patched implementations directly in your browser Worker on your own hardware.
-5. Switch between Round 1 and Round 2 tabs to see how a partial fix (for example, `list.pop(0)` -> `deque.popleft()` while keeping an $O(n)$ `x in window` scan) is caught and refined into a full $O(n)$ `HashSet + Two Pointers` patch.
+5. Switch between the `R1` / `R2` round tabs to see how a partial fix (for example, `list.pop(0)` -> `deque.popleft()` while keeping an $O(n)$ `x in window` scan) is caught and refined into a full $O(n)$ `HashSet + Two Pointers` patch.
 
 ### 3. Live Duel — Optimize your own function (BYOK)
 
@@ -69,7 +69,7 @@ Bring your own DeepSeek and Gemini API keys to run live adversarial optimization
 ### 4. Benchmark Dashboard (`/benchmark`) & Offline CLI
 
 - **Web Dashboard**: Open [https://worstcase-duel.onrender.com/benchmark](https://worstcase-duel.onrender.com/benchmark) to toggle between **Pass & TLE Rates (%)** and **Speedup & Mean α** charts, and inspect the 12-problem telemetry matrix with per-method speedups and data-structure summaries.
-- **Offline CLI**: See [Quick start → 2. Run the offline ablation suite](#2-run-the-offline-ablation-suite) below to run `--dry-run` (zero API calls), `--live --rounds 2`, or `--match-calls` locally. Each run writes a timestamped folder under `benchmarks/runs/` containing `summary.json`, `summary.md`, and `comparison.json`.
+- **Offline CLI**: See [Quick start → 2. Run the offline ablation suite](#2-run-the-offline-ablation-suite) below to run `--dry-run` (zero API calls), `--live --rounds 2`, or `--match-calls` locally. Each run writes a timestamped folder under `benchmarks/runs/` (not committed; generated locally) containing `summary.json`, `summary.md`, and `comparison.json`.
 
 ### 5. Self-hosting & Render deployment
 
@@ -185,4 +185,4 @@ Each CLI run writes a fresh directory under `benchmarks/runs/`. Inspect `compari
 
 The Render blueprint disables shared keys. BYOK credentials live in page memory and transit the application server over HTTPS. For a private instance, configure server credentials, a provider spending cap and a trusted ingress before setting `SHARED_DEMO_KEYS=enabled`. Production defaults to BYOK. In-memory quotas reset on restart.
 
-Use a disposable host with restricted permissions and no sensitive files for live offline experiments. The subprocess timeout, import checks and browser Worker restrictions do not provide OS isolation. Timings vary by device. A completed test suite provides evidence only for the cases checked.
+Use a disposable host with restricted permissions and no sensitive files for live offline experiments. The subprocess timeout, import checks and browser Worker restrictions do not provide OS isolation. Timings vary by device, and empirical complexity class labels (`O(n)`, `O(n log n)`, `O(n^2)`) are heuristic slope ranges over the configured scale grid. Full-scale fingerprints quantize finite floats to 9 decimal places (`1e-9`) before hashing. A completed test suite provides evidence only for the cases checked.
