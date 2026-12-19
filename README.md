@@ -22,6 +22,60 @@ A model can turn a list into a deque and leave the slowest line untouched. In th
 
 See [architecture and limits](docs/architecture.md).
 
+## Detailed usage guide
+
+### 1. Zero-key animated demo (`/demo`)
+
+Best for a 15-second walkthrough with **zero API keys and zero model calls**:
+
+1. Open [https://worstcase-duel.onrender.com/demo](https://worstcase-duel.onrender.com/demo) (or `http://localhost:3000/demo` locally).
+2. Use **Replay** or **Play / Pause** in the top control strip to step through the 5-stage adversarial timeline:
+   - **Stage 1 · Red attack**: inspects the worst-case input generator (`generate_worst_case(n)`).
+   - **Stage 2 · Original timing**: reveals the slow baseline runtime curve on a log scale and fitted empirical exponent $\hat{\alpha}$.
+   - **Stage 3 · Blue patch**: shows the data-structure / algorithm rewrite.
+   - **Stage 4 · Optimized timing**: overlays the post-patch runtime curve on the same scale grid.
+   - **Stage 5 · Verdict**: unlocks the final speedup ratio, $\hat{\alpha}$ drop, and differential equivalence result (`16/16 PASSED`).
+3. Inspect the 3 synchronized comparison charts (all computed dynamically from checked-in snapshot data):
+   - **Runtime Curve (Line chart)**: Original vs. Optimized wall-clock time (`ms`) across input scale $N$.
+   - **Speedup per Problem (Bar chart, log scale)**: compares `Baseline Static`, `Random Fuzz`, and `WorstCaseDuel` across the 7 common-cohort tasks timed by all three methods.
+   - **Equivalence Pass Rate (Donut charts)**: shows pass/fail ratios out of all 12 pilot tasks for each workflow.
+
+### 2. Interactive Arena — Instant Replay & Local Physical Oracle (`/`)
+
+No API keys are required to inspect presets or run real timings on your own CPU:
+
+1. Open [https://worstcase-duel.onrender.com](https://worstcase-duel.onrender.com) and keep the mode toggle on **Instant Replay**.
+2. Choose the target runtime (**Python** via Pyodide 0.27.5 WASM or **JS** via isolated V8 Web Worker) and pick any of the **6 built-in algorithmic trap presets** from the dropdown.
+3. Click **Start Duel** to replay the saved multi-round Red-Blue transcript, inspect the **Side-by-Side Diff** in the left pane, and review the timing curve and round log on the right.
+4. Click **Run Physical Oracle Locally** to discard the saved timings and re-execute both the original and patched implementations directly in your browser Worker on your own hardware.
+5. Switch between Round 1 and Round 2 tabs to see how a partial fix (for example, `list.pop(0)` -> `deque.popleft()` while keeping an $O(n)$ `x in window` scan) is caught and refined into a full $O(n)$ `HashSet + Two Pointers` patch.
+
+### 3. Live Duel — Optimize your own function (BYOK)
+
+Bring your own DeepSeek and Gemini API keys to run live adversarial optimization on either a preset or your own synchronous function:
+
+1. Click **API & Models** in the header and enter:
+   - **DeepSeek API Key** (Red Team attacker, default model `deepseek-chat`).
+   - **Gemini API Key** (Blue Team optimizer, default model `gemini-3.5-flash`).
+   - Keys are kept in page memory for the current session and sent over HTTPS to the Next.js API routes; they are never written to disk or committed.
+2. Switch the mode toggle from **Instant Replay** to **Live Duel**.
+3. Edit the function code and function name directly in the left editor pane, or keep a preset as a starting point.
+4. *(Optional, required if you change the function signature)* Expand **Live Duel → Test inputs** to customize:
+   - **Benchmark sizes**: 3–10 strictly increasing integers (e.g., `250, 500, 1000, 2000, 4000`).
+   - **Edge cases (JSON)**: JSON array where each element is an argument list passed to your function (e.g., `[ [[]], [[1, 2, 3]] ]`).
+   - **Random generator**: a synchronous `generate_random(n)` (Python) or `generateRandom(n)` (JS) returning valid input arguments of scale `n`.
+5. Click **Start Duel**. Each round runs Red attack -> browser Worker timing -> Blue patch -> differential equivalence check -> post-patch timing. If a worker stalls or you want to abort immediately, click **Stop / Kill Worker** to terminate the Web Worker cleanly.
+
+### 4. Benchmark Dashboard (`/benchmark`) & Offline CLI
+
+- **Web Dashboard**: Open [https://worstcase-duel.onrender.com/benchmark](https://worstcase-duel.onrender.com/benchmark) to toggle between **Pass & TLE Rates (%)** and **Speedup & Mean α** charts, and inspect the 12-problem telemetry matrix with per-method speedups and data-structure summaries.
+- **Offline CLI**: See [Quick start → 2. Run the offline ablation suite](#2-run-the-offline-ablation-suite) below to run `--dry-run` (zero API calls), `--live --rounds 2`, or `--match-calls` locally. Each run writes a timestamped folder under `benchmarks/runs/` containing `summary.json`, `summary.md`, and `comparison.json`.
+
+### 5. Self-hosting & Render deployment
+
+- **Render Blueprint**: Connect this repository to Render using the included `render.yaml`. It builds `web/`, boots Next.js directly via `node ./node_modules/next/dist/bin/next start`, exposes `/api/health`, and defaults `SHARED_DEMO_KEYS=disabled` (BYOK-only) so public deployments cannot have server API quotas drained.
+- **Private server-key instance**: If deploying privately for a team, set `DEEPSEEK_API_KEY`, `GEMINI_API_KEY`, `RATE_LIMIT_MAX_PER_HOUR`, and `SHARED_DEMO_KEYS=enabled` in your host environment along with provider-side spending caps.
+
 ## Historical live run · WorstCaseBench-12
 
 This single-trial pilot used unequal model budgets. The optimizer saw the evaluation generators. This snapshot predates the full-scale comparison and workload bounds. It has not been rerun under the new protocol.
