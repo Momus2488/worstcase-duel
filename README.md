@@ -1,11 +1,13 @@
 # WorstCaseDuel
 
-- [Animated Demo](https://worstcase-duel.onrender.com/demo) — no keys or model calls required.
-- [Interactive Arena](https://worstcase-duel.onrender.com)
-- **12-task benchmark snapshot**: https://worstcase-duel.onrender.com/benchmark
-- **GitHub Repository**: https://github.com/Momus2488/worstcase-duel
+Zero-instrumentation Red-Blue adversarial arena for algorithmic complexity and data-structure optimization.
 
-Choose **Replay** on the demo page to follow five stages from attack to verdict. The timing lines come from a saved preset. The bars compare tasks timed by all three methods, and the rings show pass rates across the full pilot. For a local preview, open [/demo](http://localhost:3000/demo) after starting the web app.
+- [Animated Demo](https://worstcase-duel.onrender.com/demo) — no keys or model calls required.
+- [Interactive Arena](https://worstcase-duel.onrender.com) — browser-side JS/Pyodide physical oracle.
+- [12-Task Benchmark Snapshot](https://worstcase-duel.onrender.com/benchmark) — WorstCaseBench-12 live pilot results.
+- [GitHub Repository](https://github.com/Momus2488/worstcase-duel)
+
+Choose **Replay** on the demo page to follow five stages from attack to verdict. The timing lines come from a saved preset. The bars compare tasks timed by all three methods, and the rings show pass rates across the full pilot. For a local preview, open `http://localhost:3000/demo` after starting the web app.
 
 In the arena, try **Instant Replay** without keys. Choose **Run Physical Oracle Locally** to replace the saved example with timings on your device. The free host can take a minute to wake up. The [results table](benchmarks/results/summary.md) is available directly on GitHub.
 
@@ -89,7 +91,7 @@ RATE_LIMIT_MAX_PER_HOUR=20
 Start the dev server and run verification commands:
 
 ```bash
-pnpm dev        # http://localhost:3000 (Arena) and /benchmark
+pnpm dev        # http://localhost:3000 (Arena), /demo, and /benchmark
 pnpm typecheck  # TypeScript check
 pnpm test       # Vitest unit tests
 pnpm build      # Production build
@@ -118,7 +120,6 @@ worstcase-duel/
 ├── benchmarks/           # WorstCaseBench-12 Python suite, subprocess runner, ablation CLI
 ├── contracts/            # Frozen JSON schema (benchmark-schema.json v1.0.0)
 ├── docs/                 # Technical architecture documentation
-├── application/          # Project summaries, personal statement, reviewer Q&A
 ├── DESIGN.md             # Dark-first UI design tokens and layout spec
 ├── render.yaml           # Render blueprint (BYOK-only shared-key guardrails)
 └── .env.local.example    # Environment variable template
